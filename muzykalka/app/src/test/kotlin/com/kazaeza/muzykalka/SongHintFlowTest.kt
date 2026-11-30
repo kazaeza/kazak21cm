@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /** O-57 (ADR-056): the switch of the hints — a feel in words, or a song that has the sound — and the song heard. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class SongHintFlowTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

@@ -735,7 +735,7 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
     /** O-57: the switch of the hints, kept for every mode. */
     fun setHintStyle(style: HintStyle) {
         state.update { it.copy(settings = it.settings.copy(hintStyle = style)) }
-        viewModelScope.launch { graph.settings.update { it.copy(hintStyle = style) } }
+        graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.settings.update { it.copy(hintStyle = style) } }
     }
 
     /** Switches Major / Minor / Mix live: saves to Settings and restarts the current task cleanly without drone hang. */
@@ -744,7 +744,7 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
         if (state.value.scalePreference == pref) return
         settings = settings.copy(scalePreference = pref)
         state.update { it.copy(scalePreference = pref, settings = settings) }
-        viewModelScope.launch { graph.settings.setScalePreference(pref) }
+        graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { graph.settings.setScalePreference(pref) }
         val e = engine ?: return
         if (finished || e.state.phase == RoundPhase.FINISHED) return
         when (val d = e.activeDriver) {

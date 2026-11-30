@@ -212,10 +212,10 @@ private fun GameHost(
             ) {
                 GameTopBar(ui, accent, onPause = vm::pause)
                 ui.scalePreference?.let { pref ->
-                    Spacer(Modifier.height(8.dp))
-                    ScalePreferenceBar(selected = pref, onSelect = vm::setScalePreference)
+                    Spacer(Modifier.height(4.dp))
+                    ScalePreferenceBar(selected = pref, onSelect = vm::setScalePreference, compact = true)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Box(
                     Modifier
                         .weight(1f)
@@ -533,16 +533,19 @@ internal fun ScalePreferenceBar(
     selected: ScalePreference,
     onSelect: (ScalePreference) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val outer = RoundedCornerShape(50)
+    val pad = if (compact) 2.dp else 3.dp
+    val itemHeight = if (compact) 28.dp else 34.dp
     Row(
         modifier
             .fillMaxWidth()
             .clip(outer)
             .background(Juicy.Ink2.copy(alpha = 0.90f))
             .border(BorderStroke(1.dp, Juicy.Line), outer)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(pad),
+        horizontalArrangement = Arrangement.spacedBy(pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ScalePreference.entries.forEach { pref ->
@@ -552,7 +555,7 @@ internal fun ScalePreferenceBar(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(34.dp)
+                    .height(itemHeight)
                     .clip(outer)
                     .background(if (active) Juicy.Paper else Color.Transparent)
                     .semantics {
