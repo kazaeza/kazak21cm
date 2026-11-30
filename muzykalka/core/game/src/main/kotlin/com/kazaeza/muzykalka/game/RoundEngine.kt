@@ -59,8 +59,23 @@ class RoundEngine<T : Task>(
 
     private fun context() = DriverContext(random, level, history.takeLast(200))
 
+    /** Active driver behind this round (e.g. for mid-round [ScalePreference] updates). */
+    val activeDriver: ModeDriver<T> get() = driver
+
     fun start(nowMs: Long): RoundState<T> {
         startedAt = nowMs
+        return nextTask(nowMs)
+    }
+
+    /**
+     * Ask a fresh task from [driver] without touching score, streak, lives, or round clock
+     * (used when switching [ScalePreference] mid-round). Ignored once [RoundPhase.FINISHED].
+     */
+    fun restartTask(nowMs: Long): RoundState<T> {
+        if (state.phase == RoundPhase.FINISHED) return state
+        heldSince?.let { heldMs += max(0L, nowMs - it) }
+        heldSince = null
+        feedbackUntil = 0L
         return nextTask(nowMs)
     }
 

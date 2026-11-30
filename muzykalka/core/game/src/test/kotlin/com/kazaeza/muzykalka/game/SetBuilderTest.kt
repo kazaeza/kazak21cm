@@ -57,6 +57,7 @@ class SetBuilderTest {
                     assertEquals(budget.toDouble(), plan.sumOf { it.minutes }, 1e-9)
                     assertTrue(plan.all { it.minutes >= 1.0 }, "Rule 6 budget=$budget track=${track?.id}")
                     assertTrue(plan.none { it.variant.guitar == GuitarNeed.REQUIRED }, "no physical guitar")
+                    assertTrue(plan.none { it.variant in setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG) }, "no retired song-guess modes")
                     assertEquals(plan.size, plan.map { it.variant }.toSet().size, "unique variants")
                     if (quiet) assertTrue(plan.none { it.variant in Training.VOICE }, "quiet has no voice")
                 }

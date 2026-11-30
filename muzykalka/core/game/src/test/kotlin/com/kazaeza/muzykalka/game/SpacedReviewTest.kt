@@ -100,4 +100,17 @@ class SpacedReviewTest {
         val b = TirDriver(KeyPicker(Random(9)), review = emptyList())
         repeat(20) { assertEquals(a.nextTask(DriverContext(Random(it), 2, emptyList())).itemKey, b.nextTask(DriverContext(Random(it), 2, emptyList())).itemKey) }
     }
+
+    @Test
+    fun `minor review returns in minor under MIX without overriding explicit MAJOR`() {
+        val minorReview = SpacedReview.queue(listOf(a("tir:L2:♭3", "5", false, today - 1)), today, dayOf, TirDriver::reviewKey)
+        val mixDriver = TirDriver(KeyPicker(Random(3)), review = minorReview, scalePreference = ScalePreference.MIX)
+        val random = Random(5)
+        val mixTasks = List(12) { mixDriver.nextTask(DriverContext(random, 2, emptyList())) }
+        assertTrue(mixTasks.any { it.review != null && it.notes.single().degree == Degree.parse("b3") })
+
+        val majorDriver = TirDriver(KeyPicker(Random(3)), review = minorReview, scalePreference = ScalePreference.MAJOR)
+        val majorTasks = List(12) { majorDriver.nextTask(DriverContext(Random(it), 2, emptyList())) }
+        assertTrue(majorTasks.all { it.key.mode == com.kazaeza.muzykalka.music.Mode.MAJOR })
+    }
 }

@@ -183,7 +183,7 @@ internal fun TirContent(
         PromptCard(ui, accent, Modifier.weight(1f).fillMaxWidth(), fill = true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DegreeChip(RuNames.key(task.key), Juicy.Gold)
+                    DegreeChip(RuNames.key(task.key), if (task.key.mode == Mode.MINOR) Juicy.Cyan else Juicy.Gold)
                     task.over?.let { chord ->
                         Spacer(Modifier.width(8.dp))
                         DegreeChip("над " + DegreeFormatter.chord(chord, ui.notation), DegreeColors.of(chord.root))
@@ -651,7 +651,7 @@ internal fun SingContent(task: SingTask, ui: GameUi, accent: List<Color>, onAnsw
         PromptCard(ui, accent, Modifier.weight(1f), fill = true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DegreeChip(RuNames.key(task.key), Juicy.Gold)
+                    DegreeChip(RuNames.key(task.key), if (task.key.mode == Mode.MINOR) Juicy.Cyan else Juicy.Gold)
                     ReplayKey("Тоника ещё раз", onReplay, enabled = listening)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -717,7 +717,7 @@ internal fun SearchContent(task: SingTask, ui: GameUi, accent: List<Color>, onAn
         PromptCard(ui, accent, Modifier.weight(1f), fill = true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DegreeChip(RuNames.key(task.key), Juicy.Gold)
+                    DegreeChip(RuNames.key(task.key), if (task.key.mode == Mode.MINOR) Juicy.Cyan else Juicy.Gold)
                     ReplayKey("Тоника ещё раз", onReplay, enabled = listening)
                 }
                 Spacer(Modifier.height(8.dp))

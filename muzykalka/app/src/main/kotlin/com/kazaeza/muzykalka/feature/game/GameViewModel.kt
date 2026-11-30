@@ -31,6 +31,7 @@ import com.kazaeza.muzykalka.game.RoundConfig
 import com.kazaeza.muzykalka.game.RoundEngine
 import com.kazaeza.muzykalka.game.RoundPhase
 import com.kazaeza.muzykalka.game.RoundState
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.SpacedReview
 import com.kazaeza.muzykalka.game.StepsDriver
 import com.kazaeza.muzykalka.game.Task
@@ -92,6 +93,7 @@ data class RoundSpec(
     val durationMs: Long = 75_000,
     val focus: EarFocus? = null,
     val songFocus: SongFocus? = null,
+    val scalePreference: ScalePreference? = null,
 )
 
 data class RoundSummary(
@@ -193,6 +195,8 @@ data class GameUi(
     /** O-67: the answer screen can be left with «Дальше» (a teaching variant), and a miss waits for it. */
     val canProceed: Boolean = false,
     val waitsForNext: Boolean = false,
+    /** Non-null for variants supporting live major/minor/mix switching (Tir, Duel, Over Chords, Simon, Kamerton). */
+    val scalePreference: ScalePreference? = null,
 )
 
 fun Variant.needsMic(): Boolean = this == Variant.HUNT_FIND || this == Variant.HUNT_ALL_OCTAVES || this == Variant.PARROT_ECHO || this == Variant.TIR_BASSLINE || isSung()
@@ -230,9 +234,20 @@ private const val ANCHOR_TAIL_MS = 600L
 object Drills {
     /** Variants with a drill driver in this build (library songs have their own Taper screen). */
     val PLAYABLE = setOf(
-        Variant.TIR_CLASSIC, Variant.TIR_OVER_CHORDS, Variant.TIR_UNDER_NOTE, Variant.TIR_ON_TONIC, Variant.TIR_BASS, Variant.TIR_TWO_CHORDS, Variant.TIR_DYAD, Variant.TIR_DUEL, Variant.TIR_SIMON, Variant.TIR_COLOR, Variant.TIR_LAYERS, Variant.TIR_LOOP3, Variant.TIR_TRANSFER, Variant.TIR_BASSLINE, Variant.TIR_MODE, Variant.TIR_SONG, Variant.TIR_NEXT, Variant.HUNT_FIND, Variant.HUNT_ALL_OCTAVES, Variant.HUNT_REVERSE,
-        Variant.TAPER_STEPS, Variant.FORMULA_ALOUD, Variant.KAMERTON_SEARCH, Variant.KAMERTON_SING,
-        // O-69 (ADR-067): «Попугай» is off the list until it becomes something worth playing; its driver stays
+        Variant.TIR_CLASSIC, Variant.TIR_OVER_CHORDS, Variant.TIR_UNDER_NOTE, Variant.TIR_ON_TONIC, Variant.TIR_BASS, Variant.TIR_TWO_CHORDS, Variant.TIR_DYAD, Variant.TIR_DUEL, Variant.TIR_SIMON, Variant.TIR_COLOR, Variant.TIR_LAYERS, Variant.TIR_LOOP3, Variant.TIR_TRANSFER, Variant.TIR_BASSLINE, Variant.TIR_MODE, Variant.HUNT_FIND, Variant.HUNT_ALL_OCTAVES, Variant.HUNT_REVERSE,
+        Variant.TAPER_STEPS, Variant.KAMERTON_SEARCH, Variant.KAMERTON_SING,
+        // O-69 (ADR-067): «Попугай» is off the list until it becomes something worth playing; its driver stays.
+        // v0.0.123: song-guessing quizzes (TIR_SONG, TIR_NEXT, FORMULA_ALOUD) are retired from playable drills; their drivers stay.
+    )
+
+    /** Variants supporting user-selectable Major / Minor / Mix scale preference. */
+    val SCALE_PICKABLE: Set<Variant> = setOf(
+        Variant.TIR_CLASSIC,
+        Variant.TIR_DUEL,
+        Variant.TIR_OVER_CHORDS,
+        Variant.TIR_SIMON,
+        Variant.KAMERTON_SEARCH,
+        Variant.KAMERTON_SING,
     )
 
     fun maxLevel(v: Variant): Int = when (v) {
@@ -402,10 +417,12 @@ object Drills {
             Variant.TAPER_STEPS -> RoundEngine(StepsDriver(KeyPicker(random), settings.degreeNotation, firstSong = spec.songFocus), config, random, level, history, epochOffsetMs)
             Variant.TIR_CLASSIC, Variant.TIR_OVER_CHORDS, Variant.TIR_UNDER_NOTE, Variant.TIR_ON_TONIC, Variant.TIR_BASS, Variant.TIR_TWO_CHORDS, Variant.TIR_DYAD, Variant.TIR_DUEL, Variant.TIR_SIMON, Variant.TIR_RADIO ->
                 RoundEngine(TirDriver(KeyPicker(random), settings.degreeNotation, spec.variant, review = review, duelPairs = duelPairs, tune = tune, focusDuel = spec.focus != null,
-                    focusChord = spec.focus?.chord, focusDegrees = spec.focus?.takeUnless { it.variant == Variant.TIR_DUEL }?.pair.orEmpty()), config, random, level, history, epochOffsetMs)
+                    focusChord = spec.focus?.chord, focusDegrees = spec.focus?.takeUnless { it.variant == Variant.TIR_DUEL }?.pair.orEmpty(),
+                    scalePreference = spec.scalePreference ?: settings.scalePreference), config, random, level, history, epochOffsetMs)
             // Without headphones the drone would leak into the microphone (ADR-021).
             Variant.KAMERTON_SING, Variant.KAMERTON_SEARCH ->
-                RoundEngine(SingDriver(KeyPicker(random), settings.degreeNotation, withDrone = headphones, variant = spec.variant), config, random, level, history, epochOffsetMs)
+                RoundEngine(SingDriver(KeyPicker(random), settings.degreeNotation, withDrone = headphones, variant = spec.variant,
+                    scalePreference = spec.scalePreference ?: settings.scalePreference), config, random, level, history, epochOffsetMs)
             Variant.HUNT_FIND, Variant.HUNT_REVERSE, Variant.HUNT_ALL_OCTAVES ->
                 RoundEngine(
                     HuntDriver(spec.variant, Fretboard(settings.tuning, settings.fretCount), settings.noteNaming, settings.degreeNotation, adaptiveTimer = !spec.exam),
@@ -463,6 +480,7 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
     private var promptJob: Job? = null
     private var feedbackAudio: Job? = null
     private var replayJob: Job? = null
+    private var scaleSwitchJob: Job? = null
     private val replaysByAnswer = mutableMapOf<Int, Int>()
     private var interrupted = false
     private val micJobs = mutableListOf<Job>()
@@ -525,10 +543,13 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
         sessionId = spec.sessionId ?: graph.practice.startSession(SessionKind.FREE, graph.today(settings)).also { ownSession = true }
         val needsMic = spec.variant.needsMic()
         val anchors = graph.anchors.current()
+        val activeScale = if (!spec.exam && spec.variant in Drills.SCALE_PICKABLE) {
+            spec.scalePreference ?: settings.scalePreference
+        } else null
         state.update {
             it.copy(
                 loading = false, level = level, needsMic = needsMic, notation = settings.degreeNotation, naming = settings.noteNaming,
-                settings = settings, anchors = anchors,
+                settings = settings, anchors = anchors, scalePreference = activeScale,
                 totalMs = if (spec.exam) 0 else if (Drills.longRound(spec.variant)) 90_000 else spec.durationMs,
                 maxLives = if (spec.exam || Drills.noLives(spec.variant)) 0 else 3,
                 taskLimit = if (spec.exam) spec.examTasks else null,
@@ -717,6 +738,38 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
         viewModelScope.launch { graph.settings.update { it.copy(hintStyle = style) } }
     }
 
+    /** Switches Major / Minor / Mix live: saves to Settings and restarts the current task cleanly without drone hang. */
+    fun setScalePreference(pref: ScalePreference) {
+        if (spec.exam || spec.variant !in Drills.SCALE_PICKABLE) return
+        if (state.value.scalePreference == pref) return
+        settings = settings.copy(scalePreference = pref)
+        state.update { it.copy(scalePreference = pref, settings = settings) }
+        viewModelScope.launch { graph.settings.setScalePreference(pref) }
+        val e = engine ?: return
+        if (finished || e.state.phase == RoundPhase.FINISHED) return
+        when (val d = e.activeDriver) {
+            is TirDriver -> d.setScalePreference(pref)
+            is SingDriver -> d.setScalePreference(pref)
+            else -> return
+        }
+        val previousSwitch = scaleSwitchJob
+        val before = listOfNotNull(previousSwitch, promptJob, replayJob, feedbackAudio, hintJob, sungJob)
+        promptJob = null
+        replayJob = null
+        feedbackAudio = null
+        hintJob = null
+        sungJob = null
+        scaleSwitchJob = viewModelScope.launch {
+            before.forEach { it.cancelAndJoin() }
+            if (finished || e.state.phase == RoundPhase.FINISHED) return@launch
+            promptPlaying = false
+            graph.audioOutput.stop()
+            currentDrone = null
+            e.restartTask(now())
+            react(e)
+        }
+    }
+
     private fun publish(e: RoundEngine<*>) {
         val s = e.state
         val limit = if (s.phase == RoundPhase.LISTENING) e.currentTimeLimitMs() else null
@@ -774,6 +827,7 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
     fun pause() {
         if (paused || finished || engine == null) return
         pausedAtMs = realNow()
+        scaleSwitchJob?.cancel()
         promptJob?.cancel()
         replayJob?.cancel()
         feedbackAudio?.cancel()

@@ -22,8 +22,8 @@ object SetBuilder {
         SetSegment(Variant.TIR_LAYERS, 2.0),
         SetSegment(Variant.TIR_ON_TONIC, 2.0),
         SetSegment(Variant.TIR_LOOP3, 2.5),
-        SetSegment(Variant.FORMULA_ALOUD, 2.5),
-        SetSegment(Variant.TIR_NEXT, 2.0),
+        SetSegment(Variant.TIR_TWO_CHORDS, 2.5),
+        SetSegment(Variant.TIR_BASS, 2.0),
     )
 
     /**
@@ -125,12 +125,12 @@ object SetBuilder {
             candidates += stage.drills.filter { it.variant.guitar != GuitarNeed.REQUIRED }
         }
         if (!transferGapBig) {
-            candidates += SetSegment(Variant.FORMULA_ALOUD, 2.5)
+            candidates += SetSegment(Variant.TIR_TWO_CHORDS, 2.5)
             candidates += SetSegment(Variant.TIR_LOOP3, 2.5)
-            candidates += SetSegment(Variant.TIR_NEXT, 2.5)
+            candidates += SetSegment(Variant.TIR_ON_TONIC, 2.0)
         } else {
-            candidates += SetSegment(Variant.FORMULA_ALOUD, 2.5)
-            candidates += SetSegment(Variant.TIR_NEXT, 2.0)
+            candidates += SetSegment(Variant.TIR_TWO_CHORDS, 2.5)
+            candidates += SetSegment(Variant.TIR_OVER_CHORDS, 2.0)
         }
         candidates += DAILY_FILLERS
 

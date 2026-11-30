@@ -1,14 +1,17 @@
 package com.kazaeza.muzykalka.game
 
+import com.kazaeza.muzykalka.music.Key
+import com.kazaeza.muzykalka.music.Mode
 import kotlin.math.roundToInt
 
-/** Mastery condition for one variant/level inside a [TrackStage]. */
+/** Mastery condition for one variant/level (optionally scoped to a specific [mode]) inside a [TrackStage]. */
 data class StageCriterion(
     val variant: Variant,
     val level: Int = 1,
     val minAttempts: Int = 20,
     val minAccuracy: Double = 0.80,
     val maxMedianMs: Long? = null,
+    val mode: Mode? = null,
 )
 
 /** One step of a structured training track. */
@@ -19,6 +22,7 @@ data class TrackStage(
     val drills: List<SetSegment>,
     val criteria: List<StageCriterion>,
     val minLevelByVariant: Map<Variant, Int> = emptyMap(),
+    val scalePreference: ScalePreference? = null,
 )
 
 /** A structured training program composed of ordered [stages]. */
@@ -102,6 +106,22 @@ object Tracks {
                     StageCriterion(Variant.TIR_CLASSIC, level = 2, minAttempts = 30, minAccuracy = 0.85, maxMedianMs = 2_500L),
                 ),
                 minLevelByVariant = mapOf(Variant.TIR_CLASSIC to 2),
+            ),
+            TrackStage(
+                id = "steps_minor",
+                title = "Минор: опоры и 7 ступеней",
+                goal = "Уверенно слышать минорные опоры 1·♭3·5 и весь натуральный минор (режим «Минор»)",
+                drills = listOf(
+                    SetSegment(Variant.TIR_CLASSIC, 3.0),
+                    SetSegment(Variant.TIR_DUEL, 2.0),
+                    SetSegment(Variant.TIR_SIMON, 2.0),
+                ),
+                criteria = listOf(
+                    StageCriterion(Variant.TIR_CLASSIC, level = 1, minAttempts = 20, minAccuracy = 0.80, mode = Mode.MINOR),
+                    StageCriterion(Variant.TIR_CLASSIC, level = 2, minAttempts = 25, minAccuracy = 0.80, mode = Mode.MINOR),
+                ),
+                minLevelByVariant = mapOf(Variant.TIR_CLASSIC to 2),
+                scalePreference = ScalePreference.MINOR,
             ),
             TrackStage(
                 id = "steps_3",
@@ -207,24 +227,24 @@ object Tracks {
 
     val SONGS_HEAD = Track(
         id = "SONGS_HEAD",
-        ru = "Песни в голове и перенос",
-        subtitle = "От узнавания гармонии к переносу в живую музыку",
+        ru = "Петли и перенос",
+        subtitle = "Аккордовые петли в разных тональностях и перенос в живой микс",
         guitar = GuitarNeed.NONE,
         requiresVoice = false,
         stages = listOf(
             TrackStage(
                 id = "songs_1",
-                title = "Узнать гармонию",
-                goal = "Слышать знакомые начала песен и простые связки аккордов",
+                title = "Два аккорда и опора",
+                goal = "Слышать простые связки аккордов и опору гармонии над тоникой",
                 drills = listOf(
-                    SetSegment(Variant.TIR_SONG, 3.0),
                     SetSegment(Variant.TIR_TWO_CHORDS, 3.0),
+                    SetSegment(Variant.TIR_ON_TONIC, 3.0),
                 ),
                 criteria = listOf(
-                    StageCriterion(Variant.TIR_SONG, level = 1, minAttempts = 15, minAccuracy = 0.80),
                     StageCriterion(Variant.TIR_TWO_CHORDS, level = 1, minAttempts = 15, minAccuracy = 0.80),
+                    StageCriterion(Variant.TIR_ON_TONIC, level = 2, minAttempts = 15, minAccuracy = 0.80),
                 ),
-                minLevelByVariant = mapOf(Variant.TIR_SONG to 1, Variant.TIR_TWO_CHORDS to 1),
+                minLevelByVariant = mapOf(Variant.TIR_TWO_CHORDS to 1, Variant.TIR_ON_TONIC to 2),
             ),
             TrackStage(
                 id = "songs_2",
@@ -232,7 +252,7 @@ object Tracks {
                 goal = "Удерживать ступень аккорда при смене тональности",
                 drills = listOf(
                     SetSegment(Variant.TIR_LOOP3, 3.5),
-                    SetSegment(Variant.TIR_ON_TONIC, 2.5),
+                    SetSegment(Variant.TIR_BASS, 2.5),
                 ),
                 criteria = listOf(
                     StageCriterion(Variant.TIR_LOOP3, level = 1, minAttempts = 20, minAccuracy = 0.80),
@@ -241,27 +261,12 @@ object Tracks {
             ),
             TrackStage(
                 id = "songs_3",
-                title = "Предсказать ход",
-                goal = "Угадывать следующий аккорд и помнить формулы без подсказок",
-                drills = listOf(
-                    SetSegment(Variant.TIR_NEXT, 3.0),
-                    SetSegment(Variant.FORMULA_ALOUD, 3.0),
-                    SetSegment(Variant.TIR_SONG, 2.0),
-                ),
-                criteria = listOf(
-                    StageCriterion(Variant.TIR_NEXT, level = 1, minAttempts = 15, minAccuracy = 0.75),
-                    StageCriterion(Variant.FORMULA_ALOUD, level = 1, minAttempts = 15, minAccuracy = 0.80),
-                ),
-                minLevelByVariant = mapOf(Variant.TIR_NEXT to 1),
-            ),
-            TrackStage(
-                id = "songs_4",
                 title = "Перенос в живую фактуру",
                 goal = "Узнавать ступени в живом миксе так же уверенно, как над дроном",
                 drills = listOf(
                     SetSegment(Variant.TIR_TRANSFER, 3.0),
-                    SetSegment(Variant.TIR_LOOP3, 2.5),
-                    SetSegment(Variant.FORMULA_ALOUD, 2.5),
+                    SetSegment(Variant.TIR_LOOP3, 3.0),
+                    SetSegment(Variant.TIR_OVER_CHORDS, 2.0),
                 ),
                 criteria = listOf(
                     StageCriterion(Variant.TIR_TRANSFER, level = 1, minAttempts = 20, minAccuracy = 0.75),
@@ -476,9 +481,14 @@ object Tracks {
         variantAttempts: List<AttemptRecord>,
         unlockedLevels: Map<Variant, Int>,
     ): CriterionProgress {
-        val unlockedPast = (unlockedLevels[criterion.variant] ?: 0) > criterion.level
-        val exact = variantAttempts.filter { it.level == criterion.level }.sortedBy { it.atEpochMs }.takeLast(EVAL_WINDOW)
-        val atOrAbove = variantAttempts.filter { it.level >= criterion.level }.sortedBy { it.atEpochMs }.takeLast(EVAL_WINDOW)
+        val scoped = if (criterion.mode == null) {
+            variantAttempts
+        } else {
+            variantAttempts.filter { Key.modeOfLabel(it.keyLabel) == criterion.mode }
+        }
+        val unlockedPast = criterion.mode == null && (unlockedLevels[criterion.variant] ?: 0) > criterion.level
+        val exact = scoped.filter { it.level == criterion.level }.sortedBy { it.atEpochMs }.takeLast(EVAL_WINDOW)
+        val atOrAbove = scoped.filter { it.level >= criterion.level }.sortedBy { it.atEpochMs }.takeLast(EVAL_WINDOW)
         val exactProgress = scoreSample(criterion, exact, unlockedPast)
         if (atOrAbove.size == exact.size) return exactProgress
         val aboveProgress = scoreSample(criterion, atOrAbove, unlockedPast)

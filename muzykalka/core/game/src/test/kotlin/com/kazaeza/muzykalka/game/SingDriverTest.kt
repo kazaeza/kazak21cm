@@ -3,6 +3,7 @@ package com.kazaeza.muzykalka.game
 import com.kazaeza.muzykalka.music.Degree
 import com.kazaeza.muzykalka.music.KeyPicker
 import com.kazaeza.muzykalka.music.MidiNote
+import com.kazaeza.muzykalka.music.Mode
 import com.kazaeza.muzykalka.music.RuNames
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -143,5 +144,17 @@ class SingDriverTest {
         assertEquals(69, reading.note.value)
         assertTrue(abs(reading.cents) < 3)
         assertNull(SingDriver.steadyPitch(emptyList()))
+    }
+
+    @Test
+    fun `scalePreference controls major, minor, and live mode switching`() {
+        val minor = SingDriver(KeyPicker(Random(2)), variant = Variant.KAMERTON_SEARCH, scalePreference = ScalePreference.MINOR)
+        val minorTasks = List(40) { minor.nextTask(ctx(it)) }
+        assertTrue(minorTasks.all { it.key.mode == Mode.MINOR })
+        assertTrue(minorTasks.all { it.degree in TirDriver.CORE_MINOR })
+        minor.setScalePreference(ScalePreference.MAJOR)
+        val afterSwitch = minor.nextTask(ctx(99))
+        assertEquals(Mode.MAJOR, afterSwitch.key.mode)
+        assertTrue(afterSwitch.degree in TirDriver.CORE)
     }
 }

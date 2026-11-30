@@ -40,6 +40,9 @@ class TrainingTest {
 
     @Test
     fun `every part has shipped, every set fits a sitting, and no set repeats a part`() {
+        val retired = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG)
+        assertEquals("Гармония и петли", Training.SONGS.ru)
+        assertTrue(DailySet.MINIMAL.none { it.variant in retired }, "MINIMAL excludes retired song-guess modes")
         for (t in Training.entries) {
             assertEquals(t.plan, DailySet.available(t.plan, "0.1"), "${t.name}: everything in it is in 0.1")
             val minutes = t.plan.sumOf { it.minutes }
@@ -47,6 +50,7 @@ class TrainingTest {
             assertEquals(t.plan.size, t.plan.map { it.variant }.toSet().size, "${t.name}: no part twice")
             // a part is at least one round of a minute (RoundConfig: 60–90 s)
             assertTrue(t.plan.all { it.minutes >= 1.0 }, t.name)
+            assertTrue(t.plan.none { it.variant in retired }, "${t.name}: excludes retired song-guess modes")
         }
     }
 

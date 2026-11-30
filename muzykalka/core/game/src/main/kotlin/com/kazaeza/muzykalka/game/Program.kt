@@ -48,7 +48,7 @@ data class SetSegment(val variant: Variant, val minutes: Double)
 enum class Training(val ru: String, val goal: String, val guitar: GuitarNeed, val plan: List<SetSegment>) {
     DAILY(
         "Сет дня",
-        "слух, голос, аккорды и песни в голове — без гитары",
+        "слух, голос, аккорды и петли — без гитары",
         GuitarNeed.NONE,
         listOf(
             SetSegment(Variant.TIR_CLASSIC, 4.0),
@@ -56,8 +56,8 @@ enum class Training(val ru: String, val goal: String, val guitar: GuitarNeed, va
             SetSegment(Variant.TIR_OVER_CHORDS, 3.0),
             SetSegment(Variant.TIR_LAYERS, 2.0),
             SetSegment(Variant.TIR_ON_TONIC, 2.0),
+            SetSegment(Variant.TIR_TWO_CHORDS, 3.0),
             SetSegment(Variant.TIR_LOOP3, 3.0),
-            SetSegment(Variant.FORMULA_ALOUD, 3.0),
         ),
     ),
     GUITAR(
@@ -87,16 +87,15 @@ enum class Training(val ru: String, val goal: String, val guitar: GuitarNeed, va
         ),
     ),
     SONGS(
-        "Песни в голове",
-        "аккорд над тоникой, два аккорда, узнать ход, угадать следующий, вспомнить формулу",
+        "Гармония и петли",
+        "аккорд над тоникой, бас, два аккорда, петля в трёх тональностях и перенос",
         GuitarNeed.NONE,
         listOf(
-            SetSegment(Variant.TIR_ON_TONIC, 2.0),
-            SetSegment(Variant.TIR_LOOP3, 2.0),
-            SetSegment(Variant.TIR_TWO_CHORDS, 2.0),
-            SetSegment(Variant.TIR_SONG, 2.0),
-            SetSegment(Variant.TIR_NEXT, 3.0),
-            SetSegment(Variant.FORMULA_ALOUD, 3.0),
+            SetSegment(Variant.TIR_ON_TONIC, 2.5),
+            SetSegment(Variant.TIR_BASS, 2.5),
+            SetSegment(Variant.TIR_TWO_CHORDS, 3.0),
+            SetSegment(Variant.TIR_LOOP3, 3.5),
+            SetSegment(Variant.TIR_TRANSFER, 2.5),
         ),
     ),
     ROAD(
@@ -143,7 +142,7 @@ object DailySet {
     val MINIMAL = listOf(
         SetSegment(Variant.TIR_CLASSIC, 2.0),
         SetSegment(Variant.TIR_ON_TONIC, 1.5),
-        SetSegment(Variant.FORMULA_ALOUD, 1.5),
+        SetSegment(Variant.TIR_OVER_CHORDS, 1.5),
     )
 
     /**

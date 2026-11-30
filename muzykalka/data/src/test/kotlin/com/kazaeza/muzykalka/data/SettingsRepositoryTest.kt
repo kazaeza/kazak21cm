@@ -3,6 +3,7 @@ package com.kazaeza.muzykalka.data
 import androidx.test.core.app.ApplicationProvider
 import com.kazaeza.muzykalka.data.settings.Settings
 import com.kazaeza.muzykalka.data.settings.SettingsRepository
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.music.ChordInstrument
 import com.kazaeza.muzykalka.music.HintStyle
 import com.kazaeza.muzykalka.music.OrbBody
@@ -93,5 +94,19 @@ class SettingsRepositoryTest {
         assertEquals(0, repo.settings.first().micBoostDb)
 
         repo.update { it.copy(quietMode = false, micBoostDb = 12, activeTrackId = "STEPS_BASE") }
+    }
+
+    @Test
+    fun `scale preference defaults to mix and persists every choice`() = runBlocking {
+        assertEquals(ScalePreference.MIX, Settings().scalePreference)
+        val repo = SettingsRepository(context)
+        for (pref in ScalePreference.entries) {
+            repo.setScalePreference(pref)
+            assertEquals(pref, repo.settings.first().scalePreference)
+        }
+        repo.setScalePreference(ScalePreference.MINOR)
+        repo.update { it.copy(a4Hz = 441.0) }
+        assertEquals(ScalePreference.MINOR, repo.settings.first().scalePreference)
+        repo.update { it.copy(scalePreference = ScalePreference.MIX, a4Hz = 440.0) }
     }
 }

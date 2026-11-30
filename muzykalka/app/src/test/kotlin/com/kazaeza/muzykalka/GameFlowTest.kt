@@ -15,9 +15,11 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kazaeza.muzykalka.audio.AudioOutput
+import com.kazaeza.muzykalka.data.settings.Settings
 import com.kazaeza.muzykalka.feature.game.Drills
 import com.kazaeza.muzykalka.feature.game.GameScreen
 import com.kazaeza.muzykalka.feature.game.RoundSpec
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.Variant
 import com.kazaeza.muzykalka.music.MidiNote
 import com.kazaeza.muzykalka.music.Score
@@ -25,6 +27,7 @@ import com.kazaeza.muzykalka.music.Voice
 import com.kazaeza.muzykalka.ui.theme.MuzykalkaTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -142,7 +145,7 @@ class GameFlowTest {
         assertTrue(Drills.noLives(Variant.TIR_DUEL))
         rule.setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
-                MuzykalkaTheme { GameScreen(RoundSpec(Variant.TIR_DUEL), onExit = {}) }
+                MuzykalkaTheme { GameScreen(RoundSpec(Variant.TIR_DUEL, scalePreference = ScalePreference.MAJOR), onExit = {}) }
             }
         }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Какая ступень?").fetchSemanticsNodes().isNotEmpty() }
@@ -188,8 +191,36 @@ class GameFlowTest {
         val before = audio.played.size
         rule.onAllNodesWithText("5").onFirst().performClick()
         assertTrue("one note is not an answer yet", audio.played.size == before)
-        rule.onAllNodesWithText("3").onFirst().performClick()
+        rule.onAllNodesWithText("2").onFirst().performClick()
         rule.waitUntil(5_000) { audio.played.size > before } // the way home, or the chain again (rule 5)
+    }
+
+    /** v0.0.123: in-game «Мажор · Минор · Микс» switches Tir to minor mid-round with ♭3/♭6/♭7 degrees and persists the setting. */
+    @Test
+    fun tirSwitchesToMinorMidRoundAndRetiredSongQuizzesAreNotPlayable() {
+        assertTrue(Variant.FORMULA_ALOUD !in Drills.PLAYABLE)
+        assertTrue(Variant.TIR_NEXT !in Drills.PLAYABLE)
+        assertTrue(Variant.TIR_SONG !in Drills.PLAYABLE)
+        val audio = FakeAudioOutput()
+        val graph = object : AppGraph(ApplicationProvider.getApplicationContext()) {
+            override val audioOutput: AudioOutput = audio
+        }
+        kotlinx.coroutines.runBlocking { graph.settings.update { Settings() } }
+        rule.setContent {
+            CompositionLocalProvider(LocalAppGraph provides graph) {
+                MuzykalkaTheme { GameScreen(RoundSpec(Variant.TIR_CLASSIC, level = 2, scalePreference = ScalePreference.MAJOR), onExit = {}) }
+            }
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Какая ступень?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("Лад: Минор")).performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithText("♭3").fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodesWithText("♭6").fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodesWithText("♭7").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("minor key chip is displayed", rule.onAllNodesWithText("минор", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
+        rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { graph.settings.settings.first().scalePreference } == ScalePreference.MINOR }
+        kotlinx.coroutines.runBlocking { graph.settings.update { Settings() } }
     }
 
     /** O-43 (ADR-042): the cadence and a song's opening are played, four songs are offered, a pick is judged. */

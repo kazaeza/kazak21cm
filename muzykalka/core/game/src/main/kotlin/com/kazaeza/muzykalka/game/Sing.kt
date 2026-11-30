@@ -73,9 +73,23 @@ class SingDriver(
     private val withDrone: Boolean = true,
     private val arranger: Arranger = Arranger(),
     override val variant: Variant = Variant.KAMERTON_SING,
+    scalePreference: ScalePreference = ScalePreference.MIX,
 ) : ModeDriver<SingTask> {
     init {
         require(variant == Variant.KAMERTON_SING || variant == Variant.KAMERTON_SEARCH) { "SingDriver plays $variant" }
+    }
+
+    private var currentScalePreference: ScalePreference = scalePreference
+    val scalePreference: ScalePreference get() = currentScalePreference
+
+    /** Switch major/minor/mix preference mid-round; clears the current key block so the next task enters the new mode. */
+    fun setScalePreference(pref: ScalePreference) {
+        if (currentScalePreference == pref) return
+        currentScalePreference = pref
+        blockKey = null
+        blockLeft = 0
+        comeback = null
+        comebackIn = 0
     }
 
     override val searches: Boolean get() = variant == Variant.KAMERTON_SEARCH
@@ -92,7 +106,7 @@ class SingDriver(
     override fun nextTask(context: DriverContext): SingTask {
         val r = context.random
         val kept = blockKey?.takeIf { blockLeft > 0 }
-        val key = kept ?: keyPicker.next(if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR)
+        val key = kept ?: keyPicker.next(currentScalePreference.pickMode(r))
         if (kept == null) {
             blockKey = key
             blockLeft = TirDriver.KEY_BLOCK
@@ -203,7 +217,6 @@ class SingDriver(
 
         /** Search mode: first-try median latency target, a little slower than «Спой ступень». */
         const val SEARCH_PROMOTION_TARGET_MS = 4_000L
-        private const val MINOR_SHARE = 0.3
 
         /** A voice scoops into a note: it counts as a note only after this long on one pitch (a plucked string: 90 ms). */
         const val VOICE_MIN_HOLD_MS = 150

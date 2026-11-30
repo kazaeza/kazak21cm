@@ -97,15 +97,30 @@ class TirDriverTest {
     }
 
     @Test
-    fun `level 1 asks mostly 1, 3, 5 with guests from the scale and shows all seven keys`() {
-        val driver = TirDriver(KeyPicker(Random(3)))
-        val tasks = (0 until 400).map { driver.nextTask(ctx(1, it)) }
-        val degrees = tasks.map { it.notes.single().degree }
-        assertEquals(Degree.NATURALS.toSet(), degrees.toSet(), "guests come from the whole scale")
-        val core = degrees.count { it in TirDriver.CORE }.toDouble() / degrees.size
-        assertTrue(core in 0.65..0.85, "core share $core")
-        tasks.forEach { assertEquals(Degree.NATURALS, it.noteChoices) }
-        assertTrue(tasks.map { it.notes.single().octave }.toSet().size > 1, "register jumps from level 1")
+    fun `level 1 asks mostly 1, 3, 5 (or 1, b3, 5 in minor) with guests from the scale and shows all seven keys`() {
+        val majorDriver = TirDriver(KeyPicker(Random(3)), scalePreference = ScalePreference.MAJOR)
+        val majorTasks = (0 until 400).map { majorDriver.nextTask(ctx(1, it)) }
+        val majorDegrees = majorTasks.map { it.notes.single().degree }
+        assertEquals(Degree.NATURALS.toSet(), majorDegrees.toSet(), "guests come from the whole major scale")
+        val majorCore = majorDegrees.count { it in TirDriver.CORE }.toDouble() / majorDegrees.size
+        assertTrue(majorCore in 0.65..0.85, "major core share $majorCore")
+        majorTasks.forEach { assertEquals(Degree.NATURALS, it.noteChoices) }
+        assertTrue(majorTasks.map { it.notes.single().octave }.toSet().size > 1, "register jumps from level 1")
+
+        val minorDriver = TirDriver(KeyPicker(Random(3)), scalePreference = ScalePreference.MINOR)
+        val minorTasks = (0 until 400).map { minorDriver.nextTask(ctx(1, it)) }
+        val minorDegrees = minorTasks.map { it.notes.single().degree }
+        assertEquals(Mode.MINOR.degrees.toSet(), minorDegrees.toSet(), "guests come from the whole minor scale")
+        val minorCore = minorDegrees.count { it in TirDriver.CORE_MINOR }.toDouble() / minorDegrees.size
+        assertTrue(minorCore in 0.65..0.85, "minor core share $minorCore")
+        minorTasks.forEach {
+            assertEquals(Mode.MINOR, it.key.mode)
+            assertEquals(Mode.MINOR.degrees, it.noteChoices)
+        }
+
+        val mixDriver = TirDriver(KeyPicker(Random(5)), scalePreference = ScalePreference.MIX)
+        val mixModes = (0 until 200).map { mixDriver.nextTask(ctx(1, it)).key.mode }.toSet()
+        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), mixModes, "MIX includes both major and minor on level 1")
     }
 
     @Test

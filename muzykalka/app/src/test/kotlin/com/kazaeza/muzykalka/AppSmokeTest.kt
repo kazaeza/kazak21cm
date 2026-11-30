@@ -181,12 +181,16 @@ class AppSmokeTest {
     fun modesListEveryModeOnOneScreen() {
         rule.onNodeWithContentDescription("Режимы").performClick()
         rule.waitForIdle()
+        rule.onNodeWithContentDescription("Лад: Минор").assertIsDisplayed()
         rule.onAllNodesWithText("Тир").onFirst().assertIsDisplayed()
         for (t in listOf("Над аккордами", "Вайб ступеней", "Спой ступень", "Ходы", "Песни", "Вслепую", "Обратная охота")) {
             list().performScrollToNode(hasText(t, substring = true))
             rule.waitForIdle()
         }
         rule.onAllNodesWithText("КАК ИГРАТЬ").assertCountEquals(0)
+        for (retired in listOf("Чья гармония?", "Куда пойдёт?", "Формула вслух")) {
+            rule.onAllNodesWithText(retired).assertCountEquals(0)
+        }
         list().performScrollToNode(hasText("Вайб ступеней", substring = true))
         rule.onNodeWithContentDescription("Играть: Вайб ступеней").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()

@@ -130,4 +130,16 @@ class DuelDriverTest {
         assertEquals(listOf(Metrics.ConfusedPair("3", "5", 5), Metrics.ConfusedPair("2", "4", 4)), pairs)
         assertTrue(Metrics.confusedPairs(Metrics.confusion(emptyList())).isEmpty())
     }
+
+    @Test
+    fun `minor scalePreference uses natural minor default pairs and supports live switching`() {
+        val d = TirDriver(KeyPicker(Random(3)), variant = Variant.TIR_DUEL, scalePreference = ScalePreference.MINOR)
+        val t1 = d.nextTask(DriverContext(Random(3), 1, emptyList()))
+        assertEquals(Mode.MINOR, t1.key.mode)
+        assertEquals(listOf(Degree.parse("b3"), Degree.FIVE), t1.dueling.pair)
+        d.setScalePreference(ScalePreference.MAJOR)
+        val t2 = d.nextTask(DriverContext(Random(4), 1, emptyList()))
+        assertEquals(Mode.MAJOR, t2.key.mode)
+        assertEquals(listOf(Degree.THREE, Degree.FIVE), t2.dueling.pair)
+    }
 }

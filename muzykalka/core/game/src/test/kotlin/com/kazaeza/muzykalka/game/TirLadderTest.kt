@@ -43,22 +43,33 @@ class TirLadderTest {
         assertEquals(null, Key.modeOfLabel("нечто"))
     }
 
-    private fun minorShare(history: List<AttemptRecord>, seed: Int): Double {
-        val driver = TirDriver(KeyPicker(Random(seed)))
+    private fun minorShare(level: Int, pref: ScalePreference, history: List<AttemptRecord>, seed: Int): Double {
+        val driver = TirDriver(KeyPicker(Random(seed)), scalePreference = pref)
         val random = Random(seed + 1)
-        val keys = List(600) { driver.nextTask(DriverContext(random, 2, history)).key }
+        val keys = List(600) { driver.nextTask(DriverContext(random, level, history)).key }
         // a key holds for a block of questions: count the blocks, not the questions
         val blocks = keys.windowed(2).filter { it[0] != it[1] }.map { it[1] } + keys.first()
         return blocks.count { it.mode == Mode.MINOR }.toDouble() / blocks.size
     }
 
     @Test
-    fun `level 2 is major alone until major is learnt, then mostly minor, then the usual mix`() {
-        assertEquals(0.0, minorShare(emptyList(), 1), "nothing learnt yet")
-        assertEquals(0.0, minorShare(answers(30, Mode.MAJOR, 1, ok = false), 2), "major answered, but badly")
-        val major = answers(30, Mode.MAJOR, 1)
-        assertTrue(minorShare(major, 3) in 0.55..0.85, "major learnt: minor leads")
-        assertTrue(minorShare(major + answers(30, Mode.MINOR, 2), 4) in 0.15..0.45, "both learnt: the usual mix")
+    fun `scalePreference controls mode across levels 1 to 6 with honest 50-50 mix and no hidden lock`() {
+        for (level in listOf(1, 2, 3)) {
+            assertEquals(0.0, minorShare(level, ScalePreference.MAJOR, emptyList(), level), "L$level MAJOR")
+            assertEquals(1.0, minorShare(level, ScalePreference.MINOR, emptyList(), level + 10), "L$level MINOR")
+            val mix = minorShare(level, ScalePreference.MIX, emptyList(), level + 20)
+            assertTrue(mix in 0.35..0.65, "L$level MIX should be ~50/50 even with empty history, got $mix")
+        }
+        val driver = TirDriver(KeyPicker(Random(7)), scalePreference = ScalePreference.MAJOR)
+        val engine = RoundEngine(driver, RoundConfig(durationMs = 75_000L), Random(7), level = 2)
+        val started = engine.start(0L)
+        assertEquals(Mode.MAJOR, started.task!!.key.mode)
+        driver.setScalePreference(ScalePreference.MINOR)
+        val restarted = engine.restartTask(1_000L)
+        assertEquals(Mode.MINOR, restarted.task!!.key.mode)
+        assertEquals(started.score, restarted.score)
+        assertEquals(started.livesLeft, restarted.livesLeft)
+        assertEquals(driver, engine.activeDriver)
     }
 
     @Test

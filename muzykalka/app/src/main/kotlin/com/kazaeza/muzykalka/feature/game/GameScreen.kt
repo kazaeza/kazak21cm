@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,7 @@ import com.kazaeza.muzykalka.game.LayersTask
 import com.kazaeza.muzykalka.game.LoopTask
 import com.kazaeza.muzykalka.game.ModeQuizTask
 import com.kazaeza.muzykalka.game.EchoTask
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.Variant
 import com.kazaeza.muzykalka.ui.component.AppGlyph
 import com.kazaeza.muzykalka.ui.component.AppIcon
@@ -209,6 +211,10 @@ private fun GameHost(
                     .padding(horizontal = 16.dp),
             ) {
                 GameTopBar(ui, accent, onPause = vm::pause)
+                ui.scalePreference?.let { pref ->
+                    Spacer(Modifier.height(8.dp))
+                    ScalePreferenceBar(selected = pref, onSelect = vm::setScalePreference)
+                }
                 Spacer(Modifier.height(8.dp))
                 Box(
                     Modifier
@@ -516,6 +522,52 @@ private fun AnchorsCard(anchors: List<DegreeAnchor>, playing: DegreeAnchor?, not
                 ) {
                     AppGlyph(if (isPlaying) AppIcon.STOP else AppIcon.PLAY, color = color, size = 18.dp)
                 }
+            }
+        }
+    }
+}
+
+/** Compact 3-segment «Мажор · Минор · Микс» switcher shared by «Режимы» and game screens (v0.0.123). */
+@Composable
+internal fun ScalePreferenceBar(
+    selected: ScalePreference,
+    onSelect: (ScalePreference) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val outer = RoundedCornerShape(50)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(outer)
+            .background(Juicy.Ink2.copy(alpha = 0.90f))
+            .border(BorderStroke(1.dp, Juicy.Line), outer)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ScalePreference.entries.forEach { pref ->
+            val active = pref == selected
+            val source = remember { MutableInteractionSource() }
+            TapOnPress(source)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(outer)
+                    .background(if (active) Juicy.Paper else Color.Transparent)
+                    .semantics {
+                        this.selected = active
+                        contentDescription = "Лад: ${pref.ru}"
+                    }
+                    .clickable(interactionSource = source, indication = LocalIndication.current) { onSelect(pref) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    pref.ru,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) Juicy.PaperInk else Juicy.TextDim,
+                    maxLines = 1,
+                )
             }
         }
     }

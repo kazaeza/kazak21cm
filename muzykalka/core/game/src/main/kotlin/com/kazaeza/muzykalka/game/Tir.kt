@@ -124,13 +124,37 @@ class TirDriver(
     focusDuel: Boolean = false,
     private val focusDegrees: List<String> = emptyList(),
     private val focusChord: String? = null,
+    scalePreference: ScalePreference = ScalePreference.MIX,
 ) : ModeDriver<TirTask> {
 
+    private var currentScalePreference: ScalePreference = scalePreference
+    val scalePreference: ScalePreference get() = currentScalePreference
+
+    /** Switch major/minor/mix preference mid-round; takes effect on the very next task with a fresh key/orientation. */
+    fun setScalePreference(pref: ScalePreference) {
+        if (currentScalePreference == pref) return
+        val wasMinor = currentScalePreference == ScalePreference.MINOR
+        val nowMinor = pref == ScalePreference.MINOR
+        currentScalePreference = pref
+        blockKey = null
+        blockLeft = 0
+        simonKey = null
+        simonChain = emptyList()
+        if (!customDuelPairs && wasMinor != nowMinor) {
+            duelIndex = 0
+            duelStreak = 0
+            duelLastKey = null
+        }
+    }
+
+    private val customDuelPairs: Boolean = duelPairs.isNotEmpty()
+
     /** S-03: the duels of this round in order — every pair once, whichever way round it was given. */
-    private val duelQueue: List<List<Degree>> = (if (focusDuel && duelPairs.isNotEmpty()) duelPairs else duelPairs + DUEL_DEFAULTS)
-        .filter { !(it.first sameSoundAs it.second) }
-        .map { listOf(it.first, it.second).sortedBy { d -> d.semitones } }
-        .distinctBy { pair -> pair.map { it.semitones } }
+    private val duelQueue: List<List<Degree>> = normalizePairs(if (focusDuel && duelPairs.isNotEmpty()) duelPairs else duelPairs + DUEL_DEFAULTS)
+    private val minorDuelQueue: List<List<Degree>> = normalizePairs(DUEL_DEFAULTS_MINOR)
+
+    private fun activeDuelQueue(): List<List<Degree>> =
+        if (!customDuelPairs && currentScalePreference == ScalePreference.MINOR) minorDuelQueue else duelQueue
     private val focusAsked = mutableMapOf<String, Int>()
 
     /** Mix the least sampled available target with ordinary questions on the same full keypad. */
@@ -173,18 +197,44 @@ class TirDriver(
     private var blockLevel = 0
     private var blockLeft = 0
 
-    private fun pickMode(level: Int, r: Random, history: List<AttemptRecord>): Mode = when (level) {
-        1 -> Mode.MAJOR
-        // O-27: level 2 is learnt in two halves — major alone first, then mostly minor, then the usual mix
-        2 -> halves(history).let { h ->
-            when {
-                !h.major -> Mode.MAJOR
-                !h.minor -> if (r.nextDouble() < MINOR_SHARE_LEARNING) Mode.MINOR else Mode.MAJOR
-                else -> if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR
+    private fun pickMode(level: Int, r: Random): Mode = when (level) {
+        7 -> MODAL_LEVEL_MODES[r.nextInt(MODAL_LEVEL_MODES.size)]
+        else -> reviewModeFor(level) ?: currentScalePreference.pickMode(r)
+    }
+
+    /**
+     * In [ScalePreference.MIX], if a pending spaced-review item only exists in major (e.g. 3/6/7) or minor
+     * (e.g. ♭3/♭6/♭7), open the key block in that mode so yesterday's miss actually returns.
+     */
+    private fun reviewModeFor(level: Int): Mode? {
+        if (currentScalePreference != ScalePreference.MIX || pendingReview.isEmpty()) return null
+        if (level == 1 || level == 2) {
+            val item = pendingReview.firstOrNull {
+                it.key.startsWith(NOTE_GROUP) && (reviewAsks[it.key] ?: 0) < MAX_REVIEW_ASKS
+            } ?: return null
+            val code = item.key.removePrefix(NOTE_GROUP)
+            val inMajor = Mode.MAJOR.degrees.any { it.toString() == code }
+            val inMinor = Mode.MINOR.degrees.any { it.toString() == code }
+            return when {
+                inMajor && !inMinor -> Mode.MAJOR
+                inMinor && !inMajor -> Mode.MINOR
+                else -> null
             }
         }
-        7 -> MODAL_LEVEL_MODES[r.nextInt(MODAL_LEVEL_MODES.size)]
-        else -> if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR
+        if (level == 5) {
+            val item = pendingReview.firstOrNull {
+                it.key.startsWith(CHORD_GROUP) && (reviewAsks[it.key] ?: 0) < MAX_REVIEW_ASKS
+            } ?: return null
+            val code = item.key.removePrefix(CHORD_GROUP)
+            val inMajor = (0..6).any { ChordParser.formatRoman(Harmony.diatonicChord(Mode.MAJOR, it)) == code }
+            val inMinor = (0..6).any { ChordParser.formatRoman(Harmony.diatonicChord(Mode.MINOR, it)) == code }
+            return when {
+                inMajor && !inMinor -> Mode.MAJOR
+                inMinor && !inMajor -> Mode.MINOR
+                else -> null
+            }
+        }
+        return null
     }
 
     override fun nextTask(context: DriverContext): TirTask {
@@ -200,12 +250,12 @@ class TirDriver(
         val level = context.level.coerceIn(1, Levels.TIR.size)
         val r = context.random
         if (!usesDrone(level)) {
-            val key = keyPicker.next(pickMode(level, r, context.history))
+            val key = keyPicker.next(pickMode(level, r))
             val cadence = arranger.chords(Harmony.cadence(key.mode), key, beatsEach = 1.0, tempoBpm = TEMPO)
             return if (level == 5) chordTask(key, cadence, context) else progressionTask(key, cadence, r)
         }
         val kept = blockKey?.takeIf { blockLeft > 0 && blockLevel == level }
-        val key = kept ?: keyPicker.next(pickMode(level, r, context.history))
+        val key = kept ?: keyPicker.next(pickMode(level, r))
         val newKey = kept == null
         if (newKey) {
             blockKey = key
@@ -215,7 +265,7 @@ class TirDriver(
         blockLeft--
         val ctx = Context(key, key.tonicAtOrAbove(MidiNote(55)), arranger.drone(key), if (newKey) orientation(key) else null)
         return when (level) {
-            1 -> noteTask(level, ctx, CORE, key.mode.degrees, context)
+            1 -> noteTask(level, ctx, coreOf(key.mode), key.mode.degrees, context)
             2 -> noteTask(level, ctx, key.mode.degrees, key.mode.degrees, context)
             3 -> noteTask(level, ctx, Degree.CHROMATIC, Degree.CHROMATIC, context)
             4 -> melodyTask(ctx, r)
@@ -294,21 +344,22 @@ class TirDriver(
      * The driver learns the outcome of its last question from the history, as the review does.
      */
     private fun duelTask(context: DriverContext): TirTask {
+        val queue = activeDuelQueue()
         var beaten: List<Degree>? = null
         val last = context.history.lastOrNull()
         if (last != null && last.itemKey == duelLastKey) {
             duelStreak = if (last.correct) duelStreak + 1 else 0
             if (duelStreak >= DUEL_GOAL) {
-                beaten = duelQueue[duelIndex]
-                duelIndex = (duelIndex + 1) % duelQueue.size
+                beaten = queue[duelIndex % queue.size]
+                duelIndex = (duelIndex + 1) % queue.size
                 duelStreak = 0
                 duelWins++
                 blockLeft = 0 // the next pair may live in the other mode: a new key and its scale
             }
         }
-        val pad = duelQueue[duelIndex]
+        val pad = queue[duelIndex % queue.size]
         val r = context.random
-        val blockId = DUEL_BLOCK + duelIndex
+        val blockId = DUEL_BLOCK + (duelIndex % queue.size)
         val kept = blockKey?.takeIf { blockLeft > 0 && blockLevel == blockId }
         val key = kept ?: keyPicker.next(duelMode(pad, r))
         val newKey = kept == null
@@ -351,7 +402,7 @@ class TirDriver(
             }
         }
         val newKey = simonKey == null
-        val key = simonKey ?: keyPicker.next(if (level >= 2 && r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR).also { simonKey = it }
+        val key = simonKey ?: keyPicker.next(currentScalePreference.pickMode(r)).also { simonKey = it }
         val pad = simonPad(key.mode, level)
         fun longer(chain: List<Int>): List<Int> {
             val from = chain.lastOrNull() ?: return listOf(r.nextInt(pad.size))
@@ -383,7 +434,7 @@ class TirDriver(
     private fun duelMode(pad: List<Degree>, r: Random): Mode {
         fun has(mode: Mode) = pad.all { d -> mode.degrees.any { it sameSoundAs d } }
         return when {
-            has(Mode.MAJOR) && has(Mode.MINOR) -> if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR
+            has(Mode.MAJOR) && has(Mode.MINOR) -> currentScalePreference.pickMode(r)
             has(Mode.MINOR) -> Mode.MINOR
             else -> Mode.MAJOR
         }
@@ -401,7 +452,7 @@ class TirDriver(
         val r = context.random
         val blockId = OVER_CHORDS_BLOCK + level
         val kept = blockKey?.takeIf { blockLeft > 0 && blockLevel == blockId }
-        val key = kept ?: keyPicker.next(if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR)
+        val key = kept ?: keyPicker.next(currentScalePreference.pickMode(r))
         val newKey = kept == null
         if (newKey) {
             blockKey = key
@@ -452,7 +503,7 @@ class TirDriver(
         val r = context.random
         val blockId = UNDER_NOTE_BLOCK + level
         val kept = blockKey?.takeIf { blockLeft > 0 && blockLevel == blockId }
-        val key = kept ?: keyPicker.next(if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR)
+        val key = kept ?: keyPicker.next(currentScalePreference.pickMode(r))
         val newKey = kept == null
         if (newKey) {
             blockKey = key
@@ -507,7 +558,7 @@ class TirDriver(
     /** The key of the block this question belongs to: kept for [KEY_BLOCK] questions, then a new one (the flag says so). */
     private fun blockKeyFor(r: Random, blockId: Int): Pair<Key, Boolean> {
         val kept = blockKey?.takeIf { blockLeft > 0 && blockLevel == blockId }
-        val key = kept ?: keyPicker.next(if (r.nextDouble() < MINOR_SHARE) Mode.MINOR else Mode.MAJOR)
+        val key = kept ?: keyPicker.next(currentScalePreference.pickMode(r))
         if (kept == null) {
             blockKey = key
             blockLevel = blockId
@@ -891,6 +942,16 @@ class TirDriver(
         val DUEL_DEFAULTS: List<Pair<Degree, Degree>> =
             listOf(3 to 5, 1 to 5, 2 to 4, 4 to 5, 6 to 7, 1 to 3, 2 to 3, 5 to 6).map { (a, b) -> Degree(a) to Degree(b) }
 
+        /** Default duel pairs for natural minor when no custom confusion pairs are passed and [ScalePreference.MINOR] is chosen. */
+        val DUEL_DEFAULTS_MINOR: List<Pair<Degree, Degree>> =
+            listOf("♭3" to "5", "1" to "5", "2" to "4", "4" to "5", "♭6" to "♭7", "1" to "♭3", "2" to "♭3", "5" to "♭6")
+                .map { (a, b) -> Degree.parse(a) to Degree.parse(b) }
+
+        private fun normalizePairs(pairs: List<Pair<Degree, Degree>>): List<List<Degree>> = pairs
+            .filter { !(it.first sameSoundAs it.second) }
+            .map { listOf(it.first, it.second).sortedBy { d -> d.semitones } }
+            .distinctBy { pair -> pair.map { it.semitones } }
+
         /** Item keys of a duel: «tir:duel:3~5:» + the asked degree. Not «tir:L…», so the duel stays out of the confusion matrix it is built from. */
         fun duelPrefix(pair: List<Degree>): String = "tir:duel:" + pair.joinToString("~") + ":"
 
@@ -965,6 +1026,10 @@ class TirDriver(
 
         /** Level 1 asks mostly these; the other scale degrees come as guests. */
         val CORE = listOf(Degree.ONE, Degree.THREE, Degree.FIVE)
+        val CORE_MINOR = listOf(Degree.ONE, Mode.MINOR.degrees[2], Degree.FIVE)
+
+        /** Level 1 tonic-triad anchors for [mode]: 1·3·5 in major, 1·♭3·5 in minor. */
+        fun coreOf(mode: Mode): List<Degree> = if (mode.hasMinorThird) CORE_MINOR else CORE
         const val GUEST_SHARE = 0.25
         val MODAL_LEVEL_MODES = listOf(Mode.DORIAN, Mode.PHRYGIAN, Mode.HARMONIC_MINOR)
 

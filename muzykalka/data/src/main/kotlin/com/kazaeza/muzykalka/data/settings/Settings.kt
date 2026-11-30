@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.music.ChordInstrument
 import com.kazaeza.muzykalka.music.DEFAULT_A4_HZ
 import com.kazaeza.muzykalka.music.DegreeNotation
@@ -65,6 +66,8 @@ data class Settings(
     val micBoostDb: Int = 12,
     /** Currently selected guided learning track ID (e.g. STEPS_BASE). */
     val activeTrackId: String = "STEPS_BASE",
+    /** Preferred scale mode for Tir and Kamerton drills (Major, Minor, or 50/50 Mix). */
+    val scalePreference: ScalePreference = ScalePreference.MIX,
 ) {
     val tuning: Tuning get() = Tuning.byId(tuningId) ?: Tuning.STANDARD
 }
@@ -101,6 +104,7 @@ class SettingsRepository(context: Context) {
         val QUIET_MODE = booleanPreferencesKey("quiet_mode")
         val MIC_BOOST_DB = intPreferencesKey("mic_boost_db")
         val ACTIVE_TRACK_ID = stringPreferencesKey("active_track_id")
+        val SCALE_PREFERENCE = stringPreferencesKey("scale_preference")
     }
 
     private companion object {
@@ -136,6 +140,7 @@ class SettingsRepository(context: Context) {
             p[K.QUIET_MODE] = next.quietMode
             p[K.MIC_BOOST_DB] = next.micBoostDb.coerceIn(0, 24)
             p[K.ACTIVE_TRACK_ID] = next.activeTrackId
+            p[K.SCALE_PREFERENCE] = next.scalePreference.name
         }
     }
 
@@ -168,8 +173,11 @@ class SettingsRepository(context: Context) {
             quietMode = p[K.QUIET_MODE] ?: d.quietMode,
             micBoostDb = (p[K.MIC_BOOST_DB] ?: d.micBoostDb).coerceIn(0, 24),
             activeTrackId = p[K.ACTIVE_TRACK_ID] ?: d.activeTrackId,
+            scalePreference = p[K.SCALE_PREFERENCE]?.let { runCatching { ScalePreference.valueOf(it) }.getOrNull() } ?: d.scalePreference,
         )
     }
+
+    suspend fun setScalePreference(pref: ScalePreference) = update { it.copy(scalePreference = pref) }
 
     /** Replaces everything (backup import). */
     suspend fun replace(settings: Settings) = update { settings }

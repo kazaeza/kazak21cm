@@ -81,13 +81,20 @@ class SimonDriverTest {
     }
 
     @Test
-    fun `level 1 is made of five degrees in major, level 2 of the whole scale in either mode`() {
+    fun `level 1 uses five degrees matching scalePreference, level 2 uses the whole scale`() {
         repeat(10) { seed ->
-            val l1 = play(driver(seed), List(6) { true }, level = 1, seed = seed)
-            assertEquals(Mode.MAJOR, l1.first().key.mode)
-            assertEquals(listOf("1", "2", "3", "5", "6"), l1.first().noteChoices.map { it.toString() })
-            l1.forEach { t -> assertTrue(t.notes.all { it.degree in t.noteChoices }) }
+            val l1Major = play(TirDriver(KeyPicker(Random(seed)), variant = Variant.TIR_SIMON, scalePreference = ScalePreference.MAJOR), List(6) { true }, level = 1, seed = seed)
+            assertEquals(Mode.MAJOR, l1Major.first().key.mode)
+            assertEquals(listOf("1", "2", "3", "5", "6"), l1Major.first().noteChoices.map { it.toString() })
+            l1Major.forEach { t -> assertTrue(t.notes.all { it.degree in t.noteChoices }) }
+
+            val l1Minor = play(TirDriver(KeyPicker(Random(seed)), variant = Variant.TIR_SIMON, scalePreference = ScalePreference.MINOR), List(6) { true }, level = 1, seed = seed)
+            assertEquals(Mode.MINOR, l1Minor.first().key.mode)
+            assertEquals(listOf("1", "2", "♭3", "5", "♭7"), l1Minor.first().noteChoices.map { it.toString() })
+            l1Minor.forEach { t -> assertTrue(t.notes.all { it.degree in t.noteChoices }) }
         }
+        val l1Mix = (0 until 40).map { play(driver(it), emptyList(), level = 1, seed = it).first() }
+        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), l1Mix.map { it.key.mode }.toSet())
         val l2 = (0 until 40).map { play(driver(it), emptyList(), level = 2, seed = it).first() }
         assertTrue(l2.all { it.noteChoices.size == 7 })
         assertEquals(setOf(Mode.MAJOR, Mode.MINOR), l2.map { it.key.mode }.toSet())

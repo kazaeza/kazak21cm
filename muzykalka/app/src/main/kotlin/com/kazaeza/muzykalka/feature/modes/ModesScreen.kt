@@ -41,6 +41,8 @@ import com.kazaeza.muzykalka.feature.common.ModeVisuals
 import com.kazaeza.muzykalka.feature.common.ScreenFrame
 import com.kazaeza.muzykalka.feature.common.isAvailable
 import com.kazaeza.muzykalka.feature.game.Drills
+import com.kazaeza.muzykalka.feature.game.ScalePreferenceBar
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.SingUnlock
 import com.kazaeza.muzykalka.game.GuitarNeed
 import com.kazaeza.muzykalka.game.TirDriver
@@ -127,15 +129,12 @@ object ModesCatalog {
             ),
         ),
         ModeSection(
-            id = "songs-ear",
-            title = "Песни и перенос",
-            subtitle = "гармония в голове без гитары",
+            id = "loops-transfer",
+            title = "Петли и перенос",
+            subtitle = "гармония в петлях и живой фактуре",
             accent = Accents.Hero,
             entries = listOf(
                 drill(Variant.TIR_LOOP3),
-                drill(Variant.TIR_SONG),
-                drill(Variant.TIR_NEXT),
-                drill(Variant.FORMULA_ALOUD),
                 drill(Variant.TIR_TRANSFER),
             ),
         ),
@@ -284,10 +283,12 @@ fun ModesScreen(
     val singing by remember { graph.practice.observeAttempts().map { SingUnlock.status(it) } }.collectAsState(initial = SingUnlock.Status(false, 0, 0))
     val tirHalves by remember { graph.practice.observeAttempts().map { TirDriver.halves(it) } }.collectAsState<TirDriver.Companion.Halves?, TirDriver.Companion.Halves?>(initial = null)
     // S-03: the pair the next duel opens with — the user's own worst confusion, or the first of the usual ones
-    val duelPair by remember {
+    val scalePref by remember { graph.settings.settings.map { it.scalePreference } }.collectAsState(initial = ScalePreference.MIX)
+    val duelPair by remember(scalePref) {
         graph.practice.observeAttempts().map { all ->
+            val fallback = if (scalePref == ScalePreference.MINOR) TirDriver.DUEL_DEFAULTS_MINOR.first() else TirDriver.DUEL_DEFAULTS.first()
             Drills.duelPairs(all.filter { it.variant == Variant.TIR_CLASSIC }.takeLast(Drills.DUEL_LOOKBACK)).firstOrNull()?.let { it to true }
-                ?: (TirDriver.DUEL_DEFAULTS.first() to false)
+                ?: (fallback to false)
         }
     }.collectAsState(initial = null)
     val notation by remember { graph.settings.settings.map { it.degreeNotation } }.collectAsState(initial = DegreeNotation.ARABIC)
@@ -296,6 +297,14 @@ fun ModesScreen(
             val entries = ModesCatalog.available(section)
             if (entries.isEmpty()) return@forEach
             item(key = "head-${section.id}") { SectionHead(section) }
+            if (section.id == "notes") {
+                item(key = "scale-pref") {
+                    ScalePreferenceBar(
+                        selected = scalePref,
+                        onSelect = { pref -> scope.launch { graph.settings.setScalePreference(pref) } },
+                    )
+                }
+            }
             entries.forEach { e ->
                 item(key = "entry-" + ModesCatalog.title(e)) {
                     EntryCard(
@@ -436,8 +445,8 @@ private fun EntryCard(
             Text(duelLine, style = MaterialTheme.typography.bodyMedium, color = Juicy.Text)
         }
         if (entry is ModeEntry.Drill) Levels(entry.variant, accent, progress, onSelectLevel, tirHalves.takeIf { entry.variant == Variant.TIR_CLASSIC })
-        if (entry == ModeEntry.Drill(Variant.TIR_SONG)) {
-            // O-47: the album of what the quiz teaches — every loop of the library and the songs that open with it
+        if (entry == ModeEntry.Drill(Variant.TIR_LOOP3)) {
+            // O-47: album of chord loops from the library and the songs that open with them
             Spacer(Modifier.height(10.dp))
             GhostButton("Коллекция ходов", onClick = onLoops, modifier = Modifier.fillMaxWidth(), colors = accent, leadingIcon = AppIcon.CHEVRON_RIGHT)
         }
@@ -513,8 +522,7 @@ private fun Levels(
     if (tirHalves != null && selected == 2) {
         fun half(name: String, done: Boolean, right: Int) = if (done) "$name ✓" else "$name $right из ${TirDriver.HALF_WINDOW}"
         Text(
-            half("мажор", tirHalves.major, tirHalves.majorRight) + " · " +
-                if (tirHalves.major) half("минор", tirHalves.minor, tirHalves.minorRight) else "минор — после мажора",
+            half("мажор", tirHalves.major, tirHalves.majorRight) + " · " + half("минор", tirHalves.minor, tirHalves.minorRight),
             style = MaterialTheme.typography.bodySmall,
             color = Juicy.TextDim,
         )

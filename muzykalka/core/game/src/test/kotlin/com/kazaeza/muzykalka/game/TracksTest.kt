@@ -1,17 +1,21 @@
 package com.kazaeza.muzykalka.game
 
+import com.kazaeza.muzykalka.music.Mode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class TracksTest {
+    private val retiredSongGuess = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG)
+
     private fun attempt(
         variant: Variant,
         level: Int,
         correct: Boolean,
         latencyMs: Long = 1_200L,
         atMs: Long = 0L,
+        keyLabel: String = "C MAJOR",
     ) = AttemptRecord(
         variant = variant,
         level = level,
@@ -22,7 +26,7 @@ class TracksTest {
         latencyMs = latencyMs,
         centsError = null,
         hintLevel = 0,
-        keyLabel = "C MAJOR",
+        keyLabel = keyLabel,
         atEpochMs = atMs,
     )
 
@@ -34,9 +38,10 @@ class TracksTest {
         assertEquals(Tracks.ALL.size, Tracks.ALL.map { it.id }.toSet().size)
         assertEquals(Tracks.STEPS_BASE, Tracks.byId(null))
         assertEquals(Tracks.STEPS_BASE, Tracks.byId("UNKNOWN"))
+        assertEquals("Петли и перенос", Tracks.SONGS_HEAD.ru)
         for (track in Tracks.ALL) {
             assertEquals(track, Tracks.byId(track.id))
-            assertTrue(track.stages.size in 3..4, "${track.id} stage count")
+            assertTrue(track.stages.size in 3..5, "${track.id} stage count")
             assertEquals(track.stages.size, track.stages.map { it.id }.toSet().size)
             for (stage in track.stages) {
                 assertTrue(stage.drills.isNotEmpty(), stage.id)
@@ -44,6 +49,8 @@ class TracksTest {
                 assertTrue(stage.drills.all { it.minutes >= 1.0 }, "${stage.id}: Rule 6")
                 assertEquals(stage.drills.size, stage.drills.map { it.variant }.toSet().size, "${stage.id}: unique drills")
                 assertEquals(stage.drills, DailySet.available(stage.drills, "0.1"), "${stage.id}: shipped in 0.1")
+                assertTrue(stage.drills.none { it.variant in retiredSongGuess }, "${stage.id}: no retired song-guess drills")
+                assertTrue(stage.criteria.none { it.variant in retiredSongGuess }, "${stage.id}: no retired song-guess criteria")
             }
         }
         for (track in Tracks.NON_GUITAR) {
@@ -89,6 +96,21 @@ class TracksTest {
         assertTrue(byUnlock.stages[0].done)
         assertFalse(byUnlock.stages[1].done)
         assertEquals(1, byUnlock.currentStageIndex)
+
+        val minorStageIdx = Tracks.STEPS_BASE.stages.indexOfFirst { it.id == "steps_minor" }
+        assertTrue(minorStageIdx >= 0)
+        assertEquals(ScalePreference.MINOR, Tracks.STEPS_BASE.stages[minorStageIdx].scalePreference)
+        val majorOnly = List(30) { i -> attempt(Variant.TIR_CLASSIC, 1, true, atMs = i * 1000L, keyLabel = "C MAJOR") } +
+            List(30) { i -> attempt(Variant.TIR_CLASSIC, 2, true, atMs = 40_000L + i * 1000L, keyLabel = "C MAJOR") }
+        val evalMajor = Tracks.evaluate(Tracks.STEPS_BASE, majorOnly, mapOf(Variant.TIR_CLASSIC to 3))
+        assertFalse(evalMajor.stages[minorStageIdx].done, "major attempts or unlocked level do not pass minor stage")
+        assertEquals(0.0, evalMajor.stages[minorStageIdx].fraction, 1e-9)
+
+        val minorAttempts = List(20) { i -> attempt(Variant.TIR_CLASSIC, 1, true, atMs = i * 1000L, keyLabel = "A MINOR") } +
+            List(25) { i -> attempt(Variant.TIR_CLASSIC, 2, true, atMs = 40_000L + i * 1000L, keyLabel = "D MINOR") }
+        val evalMinor = Tracks.evaluate(Tracks.STEPS_BASE, minorAttempts)
+        assertTrue(evalMinor.stages[minorStageIdx].done, "minor L1+L2 attempts pass the minor stage")
+        assertEquals(Mode.MINOR, Tracks.STEPS_BASE.stages[minorStageIdx].criteria.first().mode)
     }
 
     @Test

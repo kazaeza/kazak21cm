@@ -49,6 +49,7 @@ import com.kazaeza.muzykalka.game.DailySet
 import com.kazaeza.muzykalka.game.GuitarNeed
 import com.kazaeza.muzykalka.game.Training
 import com.kazaeza.muzykalka.game.Metrics
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.SetBuilder
 import com.kazaeza.muzykalka.game.SetSegment
 import com.kazaeza.muzykalka.game.Tracks
@@ -96,6 +97,7 @@ data class SetUi(
     val customTitle: String? = null,
     val customGoal: String? = null,
     val stageMinLevels: Map<Variant, Int> = emptyMap(),
+    val stageScalePreference: ScalePreference? = null,
 ) {
     val focusIndex: Int get() = focus?.let { f -> segments.indexOfFirst { it.variant == f.variant } } ?: -1
     val current: SetSegment? get() = segments.getOrNull(index)
@@ -123,6 +125,7 @@ class SetViewModel(
             customTitle = initialStage?.title,
             customGoal = initialStage?.goal ?: initialTrack?.subtitle,
             stageMinLevels = initialStage?.minLevelByVariant.orEmpty(),
+            stageScalePreference = initialStage?.scalePreference,
         ),
     )
     val ui: StateFlow<SetUi> = state.asStateFlow()
@@ -148,9 +151,9 @@ class SetViewModel(
                 AdaptiveEar.choose(attempts, today, lessons) { studyDay.of(Instant.ofEpochMilli(it)) }
             } else null
 
-            val songFocus = if (!minimal && initialStage == null && training in setOf(Training.SONGS, Training.ROAD, Training.GUITAR)) {
+            val songFocus = if (!minimal && initialStage == null && training == Training.GUITAR) {
                 val songs = library.mapNotNull { e -> e.song?.let { GuessSong(e.id, it, !e.shelved) } }
-                SongFocus.choose(songs, attempts, today, training == Training.GUITAR) {
+                SongFocus.choose(songs, attempts, today, true) {
                     studyDay.of(Instant.ofEpochMilli(it))
                 }
             } else null
@@ -172,9 +175,6 @@ class SetViewModel(
                 else -> {
                     var plan = DailySet.available(training.plan, APP_STAGE)
                     if (!anyDue) plan = DailySet.withoutSongs(plan)
-                    if (songFocus != null && training == Training.ROAD) {
-                        plan = plan.map { b -> if (b.variant == Variant.TIR_UNDER_NOTE) b.copy(variant = Variant.FORMULA_ALOUD) else b }
-                    }
                     plan = SingUnlock.plan(plan, singing)
                     if (training.guitar == GuitarNeed.NONE) plan = SetBuilder.applyQuiet(plan, settings.quietMode)
                     if (minutes != null) plan = SetBuilder.scale(plan, minutes)
@@ -306,9 +306,10 @@ fun SetScreen(
                         sessionId = ui.sessionId,
                         durationMs = ui.roundMsOf(seg),
                         songFocus = ui.songFocus?.takeIf { ui.round == 0 && ui.index == ui.segments.indexOfFirst { block ->
-                            block.variant == (if (ui.training == Training.GUITAR) Variant.TAPER_STEPS else Variant.FORMULA_ALOUD)
+                            block.variant == Variant.TAPER_STEPS
                         } },
                         focus = ui.focus?.takeIf { ui.focusIndex == ui.index },
+                        scalePreference = ui.stageScalePreference,
                     ),
                     onExit = { vm.endSet() },
                     onFinished = { vm.roundDone(it.answered > 0) },
@@ -351,9 +352,7 @@ private fun SetIntro(ui: SetUi, onStart: () -> Unit, onExit: () -> Unit) {
             }
         }
         ui.songFocus?.let { song -> item(key = "song-reason") {
-            val task = if (ui.training == Training.GUITAR) "Сыграй первый переход этой части в предложенной тональности."
-                else "Попробуй вспомнить её ещё раз."
-            Text("«${song.title}», часть ${song.section} в прошлый раз далась с трудом. $task")
+            Text("«${song.title}», часть ${song.section} в прошлый раз далась с трудом. Сыграй первый переход этой части в предложенной тональности.")
         } }
         ui.focus?.let { focus -> item(key = "reason") { Text(focus.reason) } }
         item(key = "go") {

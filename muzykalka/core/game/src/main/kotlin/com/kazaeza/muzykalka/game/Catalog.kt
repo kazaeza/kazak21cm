@@ -1,5 +1,22 @@
 package com.kazaeza.muzykalka.game
 
+import com.kazaeza.muzykalka.music.Mode
+import kotlin.random.Random
+
+/** User's preferred scale mode for ear/voice drills: major only, minor only, or 50/50 mix. */
+enum class ScalePreference(val ru: String) {
+    MAJOR("Мажор"),
+    MINOR("Минор"),
+    MIX("Микс"),
+    ;
+
+    fun pickMode(random: Random): Mode = when (this) {
+        MAJOR -> Mode.MAJOR
+        MINOR -> Mode.MINOR
+        MIX -> if (random.nextBoolean()) Mode.MINOR else Mode.MAJOR
+    }
+}
+
 /**
  * The six links of the triangle sound / name / place. Every drill trains one or two of them;
  * Progress shows a score per link. Four of six go through the NAME — the diagnosed gap.
