@@ -46,6 +46,7 @@ import com.kazaeza.muzykalka.feature.taper.TaperScreen
 import com.kazaeza.muzykalka.feature.taper.TaperSpec
 import com.kazaeza.muzykalka.game.SingUnlock
 import com.kazaeza.muzykalka.game.DailySet
+import com.kazaeza.muzykalka.game.DayThemes
 import com.kazaeza.muzykalka.game.GuitarNeed
 import com.kazaeza.muzykalka.game.Training
 import com.kazaeza.muzykalka.game.Metrics
@@ -97,6 +98,7 @@ data class SetUi(
     val customTitle: String? = null,
     val customGoal: String? = null,
     val stageMinLevels: Map<Variant, Int> = emptyMap(),
+    val stageMaxLevels: Map<Variant, Int> = emptyMap(),
     val stageScalePreference: ScalePreference? = null,
 ) {
     val focusIndex: Int get() = focus?.let { f -> segments.indexOfFirst { it.variant == f.variant } } ?: -1
@@ -114,18 +116,24 @@ class SetViewModel(
     private val trackId: String? = null,
     private val stageId: String? = null,
     private val minutes: Int? = null,
+    private val themeId: String? = null,
 ) : ViewModel() {
+    private val initialTheme = themeId?.let(DayThemes::byId)
     private val initialStage = trackId?.let { tid -> Tracks.byId(tid).stages.firstOrNull { it.id == stageId } }
     private val initialTrack = trackId?.let { Tracks.byId(it) }
     private val state = MutableStateFlow(
         SetUi(
             minimal = minimal,
             training = training,
-            segments = DailySet.available(initialStage?.drills ?: if (minimal) DailySet.MINIMAL else training.plan, APP_STAGE),
-            customTitle = initialStage?.title,
-            customGoal = initialStage?.goal ?: initialTrack?.subtitle,
-            stageMinLevels = initialStage?.minLevelByVariant.orEmpty(),
-            stageScalePreference = initialStage?.scalePreference,
+            segments = DailySet.available(
+                initialTheme?.drills ?: initialStage?.drills ?: if (minimal) DailySet.MINIMAL else training.plan,
+                APP_STAGE,
+            ),
+            customTitle = initialTheme?.ru ?: initialStage?.title,
+            customGoal = initialTheme?.subtitle ?: initialStage?.goal ?: initialTrack?.subtitle,
+            stageMinLevels = initialTheme?.minLevelByVariant ?: initialStage?.minLevelByVariant.orEmpty(),
+            stageMaxLevels = initialTheme?.maxLevelByVariant ?: initialStage?.maxLevelByVariant.orEmpty(),
+            stageScalePreference = initialTheme?.scalePreference ?: initialStage?.scalePreference,
         ),
     )
     val ui: StateFlow<SetUi> = state.asStateFlow()
@@ -143,7 +151,7 @@ class SetViewModel(
             val unlocked = Variant.entries.associateWith { progress.unlockedLevel(it) }
             val targetMinutes = minutes ?: settings.dailyMinutes
 
-            val wantsEarFocus = !minimal && (
+            val wantsEarFocus = initialTheme == null && !minimal && (
                 (initialStage != null && initialStage.drills.any { it.variant == Variant.TIR_CLASSIC }) ||
                     (initialStage == null && training in setOf(Training.DAILY, Training.EAR))
                 )
@@ -151,7 +159,7 @@ class SetViewModel(
                 AdaptiveEar.choose(attempts, today, lessons) { studyDay.of(Instant.ofEpochMilli(it)) }
             } else null
 
-            val songFocus = if (!minimal && initialStage == null && training == Training.GUITAR) {
+            val songFocus = if (initialTheme == null && !minimal && initialStage == null && training == Training.GUITAR) {
                 val songs = library.mapNotNull { e -> e.song?.let { GuessSong(e.id, it, !e.shelved) } }
                 SongFocus.choose(songs, attempts, today, true) {
                     studyDay.of(Instant.ofEpochMilli(it))
@@ -162,6 +170,7 @@ class SetViewModel(
             val transferGapBig = transfer.trusted && (transfer.gap ?: 0.0) >= 0.2
 
             val segments = when {
+                initialTheme != null -> DayThemes.buildPlan(initialTheme, targetMinutes, settings.quietMode, singing, APP_STAGE)
                 initialStage != null -> {
                     val built = SetBuilder.buildStage(initialStage, targetMinutes, settings.quietMode, singing, focus, APP_STAGE)
                     if (anyDue) built else DailySet.withoutSongs(built)
@@ -215,6 +224,11 @@ class SetViewModel(
     }
 
     fun go() = state.update { it.copy(phase = SetPhase.RUNNING) }
+
+    /** Keeps the user's mid-round scale choice for subsequent 90s rounds in this set. */
+    fun updateScalePreference(pref: ScalePreference) {
+        state.update { it.copy(stageScalePreference = pref) }
+    }
 
     /** One round (or the Taper block) is over. [didSomething] = at least one answer/order. */
     fun roundDone(didSomething: Boolean) {
@@ -276,10 +290,11 @@ fun SetScreen(
     trackId: String? = null,
     stageId: String? = null,
     minutes: Int? = null,
+    themeId: String? = null,
 ) {
     val graph = LocalAppGraph.current
-    val vm: SetViewModel = viewModel(key = "set-$minimal-${training.name}-$trackId-$stageId-$minutes") {
-        SetViewModel(graph, minimal, training, trackId, stageId, minutes)
+    val vm: SetViewModel = viewModel(key = "set-$minimal-${training.name}-$trackId-$stageId-$minutes-$themeId") {
+        SetViewModel(graph, minimal, training, trackId, stageId, minutes, themeId)
     }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val seg = ui.current
@@ -303,6 +318,7 @@ fun SetScreen(
                     spec = RoundSpec(
                         seg.variant,
                         level = ui.stageMinLevels[seg.variant],
+                        maxLevel = ui.stageMaxLevels[seg.variant],
                         sessionId = ui.sessionId,
                         durationMs = ui.roundMsOf(seg),
                         songFocus = ui.songFocus?.takeIf { ui.round == 0 && ui.index == ui.segments.indexOfFirst { block ->
@@ -317,6 +333,7 @@ fun SetScreen(
                     onNext = { vm.skipSegment(it > 0) },
                     onLeave = { vm.endSet(it > 0) },
                     exitLabel = EXIT_SET,
+                    onScalePreferenceChanged = vm::updateScalePreference,
                 )
             }
         }

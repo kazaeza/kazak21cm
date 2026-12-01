@@ -40,7 +40,7 @@ class TrainingTest {
 
     @Test
     fun `every part has shipped, every set fits a sitting, and no set repeats a part`() {
-        val retired = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG)
+        val retired = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG, Variant.TIR_DUEL)
         assertEquals("Гармония и петли", Training.SONGS.ru)
         assertTrue(DailySet.MINIMAL.none { it.variant in retired }, "MINIMAL excludes retired song-guess modes")
         for (t in Training.entries) {

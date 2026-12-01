@@ -1,6 +1,10 @@
 package com.kazaeza.muzykalka.feature.today
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,14 +12,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,7 +33,9 @@ import com.kazaeza.muzykalka.feature.common.ScreenFrame
 import com.kazaeza.muzykalka.feature.common.plural
 import com.kazaeza.muzykalka.feature.common.ruDate
 import com.kazaeza.muzykalka.game.DailySet
+import com.kazaeza.muzykalka.game.ScalePreference
 import com.kazaeza.muzykalka.game.SetBuilder
+import com.kazaeza.muzykalka.game.SetSegment
 import com.kazaeza.muzykalka.game.TrackProgress
 import com.kazaeza.muzykalka.game.Tracks
 import com.kazaeza.muzykalka.game.Training
@@ -43,25 +51,24 @@ import com.kazaeza.muzykalka.ui.component.DegreeChip
 import com.kazaeza.muzykalka.ui.component.GhostButton
 import com.kazaeza.muzykalka.ui.component.GlassCard
 import com.kazaeza.muzykalka.ui.component.IconChip
-import com.kazaeza.muzykalka.ui.component.JuicyButton
 import com.kazaeza.muzykalka.ui.component.SectionLabel
 import com.kazaeza.muzykalka.ui.component.StatPill
 import com.kazaeza.muzykalka.ui.component.TrackProgressBar
-import com.kazaeza.muzykalka.ui.effect.breathe
 import com.kazaeza.muzykalka.ui.theme.Accents
 import com.kazaeza.muzykalka.ui.theme.DegreeColors
 import com.kazaeza.muzykalka.ui.theme.Juicy
 import com.kazaeza.muzykalka.ui.theme.Numbers
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * «Сегодня» — non-guitar daily set with duration/quiet controls, guided tracks with live mastery,
- * and a clearly separated bottom section for physical-guitar practice.
+ * «Сегодня» (O-86) — 3 focused thematic non-guitar sets of the day with duration/quiet/shuffle controls,
+ * guided tracks with live mastery, and a clearly separated bottom section for physical-guitar practice.
  */
 @Composable
 fun TodayScreen(
-    onStartSet: () -> Unit,
-    onShortSet: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onStartSet: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onShortSet: () -> Unit = {},
     onSettings: () -> Unit,
     onPlay: (Variant) -> Unit,
     onFeel: () -> Unit,
@@ -69,7 +76,8 @@ fun TodayScreen(
     onOpenSong: (String) -> Unit = {},
     onTraining: (Training) -> Unit = {},
     onTrack: (String) -> Unit = {},
-    onStartDaily: ((Int) -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onStartDaily: ((Int) -> Unit)? = null,
+    onTheme: (String, Int) -> Unit = { _, _ -> },
 ) {
     val graph = LocalAppGraph.current
     val vm: TodayViewModel = viewModel { TodayViewModel(graph) }
@@ -113,43 +121,29 @@ fun TodayScreen(
                     label = { "$it мин" },
                     onSelect = vm::setMinutes,
                 )
-                IconChip(
-                    icon = if (ui.quietMode) AppIcon.VOLUME_OFF else AppIcon.MIC,
-                    text = if (ui.quietMode) "Тихо · без голоса" else "С голосом",
-                    selected = ui.quietMode,
-                    onClick = { vm.setQuietMode(!ui.quietMode) },
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconChip(
+                        icon = if (ui.quietMode) AppIcon.VOLUME_OFF else AppIcon.MIC,
+                        text = if (ui.quietMode) "Тихо · без голоса" else "С голосом",
+                        selected = ui.quietMode,
+                        onClick = { vm.setQuietMode(!ui.quietMode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconChip(
+                        icon = AppIcon.REPLAY,
+                        text = "Другие 3",
+                        selected = false,
+                        onClick = vm::shuffleThemes,
+                        accent = Juicy.Cyan,
+                    )
+                }
             }
         }
-        item(key = "start") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                JuicyButton(
-                    text = (if (ui.practicedToday) "Ещё один сет" else "Начать сет") + " · ${ui.setMinutes} мин",
-                    onClick = { onStartDaily?.invoke(ui.setMinutes) ?: onStartSet() },
-                    modifier = Modifier.fillMaxWidth().breathe(!ui.practicedToday, 0.025f, 1800),
-                    height = 72.dp,
-                    textStyle = MaterialTheme.typography.headlineSmall,
-                    leadingIcon = AppIcon.PLAY,
-                )
-                Text(
-                    listOfNotNull(
-                        ui.focus?.reason,
-                        ui.set.joinToString(" → ") { it.variant.ru.lowercase() } + ". Гитара не нужна, любую часть можно пропустить.",
-                    ).joinToString("\n"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Juicy.TextDim,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
+        item(key = "themes-header") { SectionLabel("3 сета на сегодня") }
+        ui.themes.forEach { card ->
+            item(key = "theme-${card.theme.id}") {
+                ThemeCard(card, onClick = { onTheme(card.theme.id, ui.dailyMinutes) })
             }
-        }
-        item(key = "short") {
-            GhostButton(
-                text = "Нет времени? 5 минут",
-                onClick = onShortSet,
-                modifier = Modifier.fillMaxWidth(),
-                colors = Accents.Taper,
-                leadingIcon = AppIcon.CLOCK,
-            )
         }
         item(key = "tracks-header") { SectionLabel("Программы без гитары") }
         ui.nonGuitarTracks.forEach { tp ->
@@ -201,6 +195,76 @@ fun TodayScreen(
                 colors = Accents.Taper,
                 leadingIcon = AppIcon.GUITAR,
             )
+        }
+    }
+}
+
+private fun themeAccent(id: String): List<Color> = when (id) {
+    "PURE_TIR" -> Accents.Hero
+    "TIR_SIMON" -> Accents.Tir
+    "TIR_MINOR" -> Accents.Kamerton
+    "INTERVALS_COLOR" -> Accents.Recorder
+    "CHORDS_BASICS" -> Accents.Taper
+    "VOICE_EAR" -> Accents.Parrot
+    "NECK_HEAD" -> Accents.Hunt
+    else -> Accents.Calm
+}
+
+private fun formatMinutesCompact(minutes: Double): String {
+    val rounded = minutes.roundToInt().toDouble()
+    return if (abs(minutes - rounded) < 1e-6) {
+        "${rounded.toInt()} мин"
+    } else {
+        "${((minutes * 10.0).roundToInt() / 10.0).toString().replace('.', ',')} мин"
+    }
+}
+
+private fun formatThemePlan(plan: List<SetSegment>): String = when (plan.size) {
+    0 -> ""
+    1 -> "${plan[0].variant.ru} · ${formatMinutesCompact(plan[0].minutes)}"
+    else -> plan.joinToString(" → ") { "${it.variant.ru} ${formatMinutesCompact(it.minutes)}" }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeCard(card: TodayThemeCard, onClick: () -> Unit) {
+    val accent = themeAccent(card.theme.id)
+    GlassCard(Modifier.fillMaxWidth(), accent = accent, onClick = onClick) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(card.theme.ru, style = MaterialTheme.typography.titleLarge, color = Juicy.Text)
+                Spacer(Modifier.height(2.dp))
+                Text(card.theme.subtitle, style = MaterialTheme.typography.bodySmall, color = Juicy.TextDim)
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Juicy.Ink3)
+                    .border(BorderStroke(1.5.dp, accent.first().copy(alpha = 0.75f)), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppGlyph(AppIcon.PLAY, color = accent.first(), size = 18.dp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                formatThemePlan(card.plan),
+                style = MaterialTheme.typography.labelMedium,
+                color = accent.first(),
+            )
+            if (card.theme.scalePreference == ScalePreference.MINOR) {
+                Badge("минор", accent)
+            } else if (card.theme.requiresVoice) {
+                Badge("голос", accent)
+            }
         }
     }
 }

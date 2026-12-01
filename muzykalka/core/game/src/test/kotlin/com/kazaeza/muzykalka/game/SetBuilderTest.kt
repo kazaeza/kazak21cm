@@ -67,6 +67,7 @@ class SetBuilderTest {
         val closedPlan = SetBuilder.buildDaily(20, quiet = false, Tracks.CHORDS_FUNC, singClosed, null, transferGapBig = false)
         assertTrue(closedPlan.any { it.variant == Variant.KAMERTON_SEARCH })
         assertTrue(closedPlan.none { it.variant == Variant.KAMERTON_SING })
+        assertTrue(closedPlan.none { it.variant == Variant.TIR_DUEL })
 
         val openPlan = SetBuilder.buildDaily(20, quiet = false, Tracks.CHORDS_FUNC, singOpen, null, transferGapBig = false)
         assertTrue(openPlan.any { it.variant == Variant.KAMERTON_SING })

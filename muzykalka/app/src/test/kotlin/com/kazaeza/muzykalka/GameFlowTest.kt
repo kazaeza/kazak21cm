@@ -195,20 +195,28 @@ class GameFlowTest {
         rule.waitUntil(5_000) { audio.played.size > before } // the way home, or the chain again (rule 5)
     }
 
-    /** v0.0.123: in-game «Мажор · Минор · Микс» switches Tir to minor mid-round with ♭3/♭6/♭7 degrees and persists the setting. */
+    /** v0.0.123 / O-86: in-game «Мажор · Минор · Микс» switches Tir to minor mid-round, notifies callback, persists setting, and retired drills stay out of PLAYABLE. */
     @Test
     fun tirSwitchesToMinorMidRoundAndRetiredSongQuizzesAreNotPlayable() {
         assertTrue(Variant.FORMULA_ALOUD !in Drills.PLAYABLE)
         assertTrue(Variant.TIR_NEXT !in Drills.PLAYABLE)
         assertTrue(Variant.TIR_SONG !in Drills.PLAYABLE)
+        assertTrue(Variant.TIR_DUEL !in Drills.PLAYABLE)
         val audio = FakeAudioOutput()
         val graph = object : AppGraph(ApplicationProvider.getApplicationContext()) {
             override val audioOutput: AudioOutput = audio
         }
         kotlinx.coroutines.runBlocking { graph.settings.update { Settings() } }
+        var reported: ScalePreference? = null
         rule.setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
-                MuzykalkaTheme { GameScreen(RoundSpec(Variant.TIR_CLASSIC, level = 2, scalePreference = ScalePreference.MAJOR), onExit = {}) }
+                MuzykalkaTheme {
+                    GameScreen(
+                        RoundSpec(Variant.TIR_CLASSIC, level = 2, scalePreference = ScalePreference.MAJOR),
+                        onExit = {},
+                        onScalePreferenceChanged = { reported = it },
+                    )
+                }
             }
         }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Какая ступень?").fetchSemanticsNodes().isNotEmpty() }
@@ -218,9 +226,39 @@ class GameFlowTest {
                 rule.onAllNodesWithText("♭6").fetchSemanticsNodes().isNotEmpty() &&
                 rule.onAllNodesWithText("♭7").fetchSemanticsNodes().isNotEmpty()
         }
+        assertTrue("onScalePreferenceChanged notified", reported == ScalePreference.MINOR)
         assertTrue("minor key chip is displayed", rule.onAllNodesWithText("минор", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         rule.waitUntil(5_000) { kotlinx.coroutines.runBlocking { graph.settings.settings.first().scalePreference } == ScalePreference.MINOR }
         kotlinx.coroutines.runBlocking { graph.settings.update { Settings() } }
+    }
+
+    /** O-86: «Тир: Минор» caps Tir at maxLevel = 2 (7 minor degrees, never 12 chromatic even when L3 is selected). */
+    @Test
+    fun minorThemeMaxLevelCapsTirAtSevenMinorDegrees() {
+        val audio = FakeAudioOutput()
+        val graph = object : AppGraph(ApplicationProvider.getApplicationContext()) {
+            override val audioOutput: AudioOutput = audio
+        }
+        kotlinx.coroutines.runBlocking {
+            graph.progress.unlock(Variant.TIR_CLASSIC, 3)
+            graph.progress.select(Variant.TIR_CLASSIC, 3)
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalAppGraph provides graph) {
+                MuzykalkaTheme {
+                    GameScreen(
+                        RoundSpec(Variant.TIR_CLASSIC, scalePreference = ScalePreference.MINOR, maxLevel = 2),
+                        onExit = {},
+                    )
+                }
+            }
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Какая ступень?").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("minor degrees shown", rule.onAllNodesWithText("♭3").fetchSemanticsNodes().isNotEmpty() && rule.onAllNodesWithText("♭6").fetchSemanticsNodes().isNotEmpty() && rule.onAllNodesWithText("♭7").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("no chromatic ♭2 from level 3", rule.onAllNodesWithText("♭2").fetchSemanticsNodes().isEmpty())
+        assertTrue("no chromatic ♯4 from level 3", rule.onAllNodesWithText("♯4").fetchSemanticsNodes().isEmpty())
+        assertTrue("no major 7 from level 3", rule.onAllNodesWithText("7").fetchSemanticsNodes().isEmpty())
+        kotlinx.coroutines.runBlocking { graph.progress.select(Variant.TIR_CLASSIC, 1) }
     }
 
     /** O-43 (ADR-042): the cadence and a song's opening are played, four songs are offered, a pick is judged. */

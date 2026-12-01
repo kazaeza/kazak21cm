@@ -136,6 +136,7 @@ fun MuzykalkaRoot(graph: AppGraph) {
                                     onTraining = { t -> nav.navigate(SetRoute(minimal = false, training = t.name)) },
                                     onTrack = { id -> nav.navigate(TrackRoute(id)) },
                                     onStartDaily = { min -> nav.navigate(SetRoute(minimal = false, training = Training.DAILY.name, minutes = min)) },
+                                    onTheme = { id, min -> nav.navigate(SetRoute(minimal = false, themeId = id, minutes = min)) },
                                 )
                                 1 -> ModesScreen(
                                     onPlay = { v, level -> nav.navigate(GameRoute(v.name, level)) },
@@ -211,6 +212,7 @@ fun MuzykalkaRoot(graph: AppGraph) {
                             trackId = route.trackId,
                             stageId = route.stageId,
                             minutes = route.minutes.takeIf { it > 0 },
+                            themeId = route.themeId,
                             onExit = { nav.popBackStack() },
                             onLibrary = { tab(LIBRARY_TAB) },
                         )

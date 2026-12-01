@@ -22,6 +22,7 @@ data class TrackStage(
     val drills: List<SetSegment>,
     val criteria: List<StageCriterion>,
     val minLevelByVariant: Map<Variant, Int> = emptyMap(),
+    val maxLevelByVariant: Map<Variant, Int> = emptyMap(),
     val scalePreference: ScalePreference? = null,
 )
 
@@ -85,8 +86,8 @@ object Tracks {
                 title = "Опоры 1·3·5",
                 goal = "Уверенно слышать тонику, терцию и квинту",
                 drills = listOf(
-                    SetSegment(Variant.TIR_CLASSIC, 3.0),
-                    SetSegment(Variant.TIR_DUEL, 2.0),
+                    SetSegment(Variant.TIR_CLASSIC, 4.0),
+                    SetSegment(Variant.TIR_SIMON, 2.0),
                 ),
                 criteria = listOf(
                     StageCriterion(Variant.TIR_CLASSIC, level = 1, minAttempts = 25, minAccuracy = 0.85, maxMedianMs = 2_500L),
@@ -98,9 +99,8 @@ object Tracks {
                 title = "Все 7 ступеней",
                 goal = "Узнавать любую ступень лада без подбора",
                 drills = listOf(
-                    SetSegment(Variant.TIR_CLASSIC, 3.0),
-                    SetSegment(Variant.TIR_DUEL, 2.0),
-                    SetSegment(Variant.TIR_SIMON, 2.0),
+                    SetSegment(Variant.TIR_CLASSIC, 4.5),
+                    SetSegment(Variant.TIR_SIMON, 2.5),
                 ),
                 criteria = listOf(
                     StageCriterion(Variant.TIR_CLASSIC, level = 2, minAttempts = 30, minAccuracy = 0.85, maxMedianMs = 2_500L),
@@ -112,8 +112,7 @@ object Tracks {
                 title = "Минор: опоры и 7 ступеней",
                 goal = "Уверенно слышать минорные опоры 1·♭3·5 и весь натуральный минор (режим «Минор»)",
                 drills = listOf(
-                    SetSegment(Variant.TIR_CLASSIC, 3.0),
-                    SetSegment(Variant.TIR_DUEL, 2.0),
+                    SetSegment(Variant.TIR_CLASSIC, 5.0),
                     SetSegment(Variant.TIR_SIMON, 2.0),
                 ),
                 criteria = listOf(
@@ -121,6 +120,7 @@ object Tracks {
                     StageCriterion(Variant.TIR_CLASSIC, level = 2, minAttempts = 25, minAccuracy = 0.80, mode = Mode.MINOR),
                 ),
                 minLevelByVariant = mapOf(Variant.TIR_CLASSIC to 2),
+                maxLevelByVariant = mapOf(Variant.TIR_CLASSIC to 2),
                 scalePreference = ScalePreference.MINOR,
             ),
             TrackStage(

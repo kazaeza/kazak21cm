@@ -80,8 +80,13 @@ class SimonDriverTest {
         assertFalse(after.chain.broke)
     }
 
+    private fun majorSimonHistory(count: Int, right: Int): List<AttemptRecord> = List(count) { i ->
+        val ok = i < right
+        AttemptRecord(Variant.TIR_SIMON, 1, "tir:simon:L1:len2", "x", if (ok) "x" else "?", ok, 1_000, null, 0, "C MAJOR", i * 1_000L)
+    }
+
     @Test
-    fun `level 1 uses five degrees matching scalePreference, level 2 uses the whole scale`() {
+    fun `level 1 uses five degrees matching scalePreference, and MIX unlocks minor after steady major`() {
         repeat(10) { seed ->
             val l1Major = play(TirDriver(KeyPicker(Random(seed)), variant = Variant.TIR_SIMON, scalePreference = ScalePreference.MAJOR), List(6) { true }, level = 1, seed = seed)
             assertEquals(Mode.MAJOR, l1Major.first().key.mode)
@@ -93,11 +98,20 @@ class SimonDriverTest {
             assertEquals(listOf("1", "2", "♭3", "5", "♭7"), l1Minor.first().noteChoices.map { it.toString() })
             l1Minor.forEach { t -> assertTrue(t.notes.all { it.degree in t.noteChoices }) }
         }
-        val l1Mix = (0 until 40).map { play(driver(it), emptyList(), level = 1, seed = it).first() }
-        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), l1Mix.map { it.key.mode }.toSet())
-        val l2 = (0 until 40).map { play(driver(it), emptyList(), level = 2, seed = it).first() }
-        assertTrue(l2.all { it.noteChoices.size == 7 })
-        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), l2.map { it.key.mode }.toSet())
+        assertFalse(TirDriver.simonMinorUnlocked(emptyList()))
+        assertFalse(TirDriver.simonMinorUnlocked(majorSimonHistory(14, 14)))
+        assertFalse(TirDriver.simonMinorUnlocked(majorSimonHistory(15, 11)))
+        assertTrue(TirDriver.simonMinorUnlocked(majorSimonHistory(15, 12)))
+
+        val coldMix = (0 until 30).map { driver(it).nextTask(DriverContext(Random(it), 1, emptyList())).key.mode }.toSet()
+        assertEquals(setOf(Mode.MAJOR), coldMix, "cold MIX starts in major")
+
+        val steadyMajor = majorSimonHistory(20, 18)
+        val unlockedL1 = (0 until 40).map { driver(it).nextTask(DriverContext(Random(it), 1, steadyMajor)).key.mode }.toSet()
+        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), unlockedL1, "unlocked MIX mixes major and minor on L1")
+        val unlockedL2 = (0 until 40).map { driver(it).nextTask(DriverContext(Random(it), 2, steadyMajor)) }
+        assertTrue(unlockedL2.all { it.noteChoices.size == 7 })
+        assertEquals(setOf(Mode.MAJOR, Mode.MINOR), unlockedL2.map { it.key.mode }.toSet())
         assertEquals(listOf("1", "2", "♭3", "5", "♭7"), TirDriver.simonPad(Mode.MINOR, 1).map { it.toString() }, "the minor's five")
     }
 

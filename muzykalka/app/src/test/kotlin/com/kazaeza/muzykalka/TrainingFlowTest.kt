@@ -15,6 +15,7 @@ import com.kazaeza.muzykalka.audio.AudioOutput
 import com.kazaeza.muzykalka.data.settings.Settings
 import com.kazaeza.muzykalka.feature.set.SetScreen
 import com.kazaeza.muzykalka.feature.today.TodayScreen
+import com.kazaeza.muzykalka.game.DayThemes
 import com.kazaeza.muzykalka.game.Tracks
 import com.kazaeza.muzykalka.game.Training
 import com.kazaeza.muzykalka.ui.theme.MuzykalkaTheme
@@ -26,7 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** O-55 / «Обертон 2.0»: «Сегодня» leads with a non-guitar daily set, duration/quiet controls, tracks, and a bottom guitar block. */
+/** O-55 / O-86: «Сегодня» shows 3 thematic sets of the day, shuffle/duration/quiet controls, tracks, and a bottom guitar block. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class TrainingFlowTest {
@@ -43,25 +44,26 @@ class TrainingFlowTest {
     }
 
     @Test
-    fun todayOffersNonGuitarControlsTracksAndSeparateGuitarBlock() {
+    fun todayOffersThreeDayThemesShuffleControlsTracksAndSeparateGuitarBlock() {
         val graph = graph()
         runBlocking { graph.settings.update { Settings() } }
         var chosenTraining: Training? = null
         var chosenTrack: String? = null
-        var chosenMinutes: Int? = null
+        var chosenTheme: Pair<String, Int>? = null
+        val today = graph.today(Settings()).toLong()
+        val initialThemes = DayThemes.pickForDay(today, quiet = false, shuffleOffset = 0)
+        val shuffledThemes = DayThemes.pickForDay(today, quiet = false, shuffleOffset = 1)
         rule.setContent {
             CompositionLocalProvider(LocalAppGraph provides graph) {
                 MuzykalkaTheme {
                     TodayScreen(
-                        onStartSet = {},
-                        onShortSet = {},
                         onSettings = {},
                         onPlay = {},
                         onFeel = {},
                         onLibrary = {},
                         onTraining = { chosenTraining = it },
                         onTrack = { chosenTrack = it },
-                        onStartDaily = { chosenMinutes = it },
+                        onTheme = { id, min -> chosenTheme = id to min },
                     )
                 }
             }
@@ -70,12 +72,21 @@ class TrainingFlowTest {
 
         scrollTo("15 мин")
         rule.onAllNodesWithText("15 мин").onFirst().performClick()
-        rule.waitUntil(5_000) {
-            runCatching { scrollTo("Начать сет · 15 мин") }.isSuccess
+        rule.waitForIdle()
+
+        scrollTo("3 сета на сегодня", ignoreCase = true)
+        for (theme in initialThemes) {
+            scrollTo(theme.ru)
+            assertTrue("${theme.ru} is shown", rule.onAllNodesWithText(theme.ru).fetchSemanticsNodes().isNotEmpty())
         }
-        assertTrue("daily set says guitar is not needed", rule.onAllNodesWithText("Гитара не нужна", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
-        rule.onAllNodesWithText("Начать сет · 15 мин").onFirst().performClick()
-        rule.waitUntil(5_000) { chosenMinutes == 15 }
+
+        scrollTo("Другие 3")
+        rule.onAllNodesWithText("Другие 3").onFirst().performClick()
+        rule.waitUntil(5_000) {
+            runCatching { scrollTo(shuffledThemes.first().ru) }.isSuccess
+        }
+        rule.onAllNodesWithText(shuffledThemes.first().ru).onFirst().performClick()
+        rule.waitUntil(5_000) { chosenTheme == shuffledThemes.first().id to 15 }
 
         scrollTo("С голосом")
         rule.onAllNodesWithText("С голосом").onFirst().performClick()
@@ -114,5 +125,21 @@ class TrainingFlowTest {
             scrollTo(part.variant.ru)
             assertTrue("${part.variant.ru} is a part", rule.onAllNodesWithText(part.variant.ru).fetchSemanticsNodes().isNotEmpty())
         }
+    }
+
+    @Test
+    fun aThemeSetOpensWithItsOwnTitleAndScaledDrills() {
+        val graph = graph()
+        runBlocking { graph.settings.update { Settings() } }
+        rule.setContent {
+            CompositionLocalProvider(LocalAppGraph provides graph) {
+                MuzykalkaTheme {
+                    SetScreen(minimal = false, onExit = {}, onLibrary = {}, themeId = DayThemes.TIR_MINOR.id, minutes = 15)
+                }
+            }
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(DayThemes.TIR_MINOR.ru).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("15 мин", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("minor theme needs no guitar", rule.onAllNodesWithText("гитара не нужна", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 }

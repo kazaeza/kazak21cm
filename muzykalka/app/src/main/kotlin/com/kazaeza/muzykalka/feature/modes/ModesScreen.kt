@@ -47,8 +47,6 @@ import com.kazaeza.muzykalka.game.SingUnlock
 import com.kazaeza.muzykalka.game.GuitarNeed
 import com.kazaeza.muzykalka.game.TirDriver
 import com.kazaeza.muzykalka.game.Variant
-import com.kazaeza.muzykalka.music.DegreeFormatter
-import com.kazaeza.muzykalka.music.DegreeNotation
 import com.kazaeza.muzykalka.ui.component.AppGlyph
 import com.kazaeza.muzykalka.ui.component.AppIcon
 import com.kazaeza.muzykalka.ui.component.Badge
@@ -107,7 +105,6 @@ object ModesCatalog {
             accent = Accents.Tir,
             entries = listOf(
                 drill(Variant.TIR_CLASSIC),
-                drill(Variant.TIR_DUEL),
                 drill(Variant.TIR_OVER_CHORDS),
                 drill(Variant.TIR_SIMON),
                 drill(Variant.TIR_DYAD),
@@ -282,16 +279,7 @@ fun ModesScreen(
     val scope = rememberCoroutineScope()
     val singing by remember { graph.practice.observeAttempts().map { SingUnlock.status(it) } }.collectAsState(initial = SingUnlock.Status(false, 0, 0))
     val tirHalves by remember { graph.practice.observeAttempts().map { TirDriver.halves(it) } }.collectAsState<TirDriver.Companion.Halves?, TirDriver.Companion.Halves?>(initial = null)
-    // S-03: the pair the next duel opens with — the user's own worst confusion, or the first of the usual ones
     val scalePref by remember { graph.settings.settings.map { it.scalePreference } }.collectAsState(initial = ScalePreference.MIX)
-    val duelPair by remember(scalePref) {
-        graph.practice.observeAttempts().map { all ->
-            val fallback = if (scalePref == ScalePreference.MINOR) TirDriver.DUEL_DEFAULTS_MINOR.first() else TirDriver.DUEL_DEFAULTS.first()
-            Drills.duelPairs(all.filter { it.variant == Variant.TIR_CLASSIC }.takeLast(Drills.DUEL_LOOKBACK)).firstOrNull()?.let { it to true }
-                ?: (fallback to false)
-        }
-    }.collectAsState(initial = null)
-    val notation by remember { graph.settings.settings.map { it.degreeNotation } }.collectAsState(initial = DegreeNotation.ARABIC)
     ScreenFrame(title = "Режимы", subtitle = "всё в одном месте: выбирай и играй", accent = Accents.Recorder) {
         ModesCatalog.GROUPS.forEach { section ->
             val entries = ModesCatalog.available(section)
@@ -313,10 +301,6 @@ fun ModesScreen(
                         progress = progress,
                         singing = singing,
                         tirHalves = tirHalves,
-                        duelLine = duelPair?.takeIf { e == ModeEntry.Drill(Variant.TIR_DUEL) }?.let { (pair, own) ->
-                            val names = listOf(pair.first, pair.second).sortedBy { it.semitones }.joinToString(" против ") { DegreeFormatter.degree(it, notation) }
-                            if (own) "твоя пара сейчас: $names" else "своей путаницы пока нет — начнём с классики: $names"
-                        },
                         onSelectLevel = { v, level, allOpen ->
                             scope.launch {
                                 if (allOpen) graph.progress.unlock(v, level)
@@ -401,7 +385,6 @@ private fun EntryCard(
     progress: GameProgress,
     singing: SingUnlock.Status,
     tirHalves: TirDriver.Companion.Halves?,
-    duelLine: String?,
     onSelectLevel: (Variant, Int, Boolean) -> Unit,
     onStart: () -> Unit,
     onLibrary: () -> Unit,
@@ -439,10 +422,6 @@ private fun EntryCard(
             if (v != null && record > 0 && !Drills.guitarPaced(v)) {
                 Text("рекорд $record", style = MaterialTheme.typography.labelMedium, color = Juicy.Gold)
             }
-        }
-        if (duelLine != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(duelLine, style = MaterialTheme.typography.bodyMedium, color = Juicy.Text)
         }
         if (entry is ModeEntry.Drill) Levels(entry.variant, accent, progress, onSelectLevel, tirHalves.takeIf { entry.variant == Variant.TIR_CLASSIC })
         if (entry == ModeEntry.Drill(Variant.TIR_LOOP3)) {

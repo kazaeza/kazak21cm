@@ -142,12 +142,12 @@ class ScreenshotsTest {
     @Test
     fun today() {
         runBlocking { graph.bookSeeder.run() } // O-44: with a library there is a song of the day
-        shot("01-today", { TodayScreen({}, {}, {}, {}, {}, {}) }, "Начать сет")
+        shot("01-today", { TodayScreen({}, {}, {}, {}, {}, {}) }, "3 СЕТА НА СЕГОДНЯ")
     }
 
-    /** O-55: the sets besides the daily one — the guitar first, then the ones without it. */
+    /** O-55 / O-86: guided tracks and shortcuts below the 3 daily themes. */
     @Test
-    fun trainings() = shot("01b-trainings", { TodayScreen({}, {}, {}, {}, {}, {}) }, "Начать сет") {
+    fun trainings() = shot("01b-trainings", { TodayScreen({}, {}, {}, {}, {}, {}) }, "3 СЕТА НА СЕГОДНЯ") {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Просто Тир"))
     }
 

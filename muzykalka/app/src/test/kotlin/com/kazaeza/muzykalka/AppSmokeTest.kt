@@ -93,9 +93,9 @@ class AppSmokeTest {
             rule.waitForIdle()
         }
         rule.onNodeWithText("ЗА НЕДЕЛЮ").assertIsDisplayed()
-        list().performScrollToNode(hasText("Начать сет", substring = true))
+        list().performScrollToNode(hasText("3 сета на сегодня", ignoreCase = true))
         rule.waitForIdle()
-        rule.onNodeWithText("Начать сет", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("3 сета на сегодня", ignoreCase = true).assertIsDisplayed()
         rule.onAllNodesWithText("Лексикон").assertCountEquals(0)
     }
 
@@ -188,7 +188,7 @@ class AppSmokeTest {
             rule.waitForIdle()
         }
         rule.onAllNodesWithText("КАК ИГРАТЬ").assertCountEquals(0)
-        for (retired in listOf("Чья гармония?", "Куда пойдёт?", "Формула вслух")) {
+        for (retired in listOf("Чья гармония?", "Куда пойдёт?", "Формула вслух", "Дуэль")) {
             rule.onAllNodesWithText(retired).assertCountEquals(0)
         }
         list().performScrollToNode(hasText("Вайб ступеней", substring = true))

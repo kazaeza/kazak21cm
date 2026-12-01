@@ -402,7 +402,12 @@ class TirDriver(
             }
         }
         val newKey = simonKey == null
-        val key = simonKey ?: keyPicker.next(currentScalePreference.pickMode(r)).also { simonKey = it }
+        val simonMode = when (currentScalePreference) {
+            ScalePreference.MAJOR -> Mode.MAJOR
+            ScalePreference.MINOR -> Mode.MINOR
+            ScalePreference.MIX -> if (simonMinorUnlocked(context.history)) currentScalePreference.pickMode(r) else Mode.MAJOR
+        }
+        val key = simonKey ?: keyPicker.next(simonMode).also { simonKey = it }
         val pad = simonPad(key.mode, level)
         fun longer(chain: List<Int>): List<Int> {
             val from = chain.lastOrNull() ?: return listOf(r.nextInt(pad.size))
@@ -931,6 +936,19 @@ class TirDriver(
         /** O-46: the degrees a chain is made of — the scale without its two half-step degrees on level 1, the whole scale on level 2. */
         fun simonPad(mode: Mode, level: Int): List<Degree> =
             if (level <= 1) listOf(0, 1, 2, 4, if (mode.hasMinorThird) 6 else 5).map { mode.degrees[it] } else mode.degrees
+
+        const val SIMON_MINOR_WINDOW = 30
+        const val SIMON_MINOR_MIN_TRIES = 15
+        const val SIMON_MINOR_MIN_ACCURACY = 0.75
+
+        /** O-86: under [ScalePreference.MIX], Simon starts in major and unlocks 50/50 minor once major is steady. */
+        fun simonMinorUnlocked(history: List<AttemptRecord>): Boolean {
+            val major = history
+                .filter { it.variant == Variant.TIR_SIMON && Key.modeOfLabel(it.keyLabel) == Mode.MAJOR }
+                .takeLast(SIMON_MINOR_WINDOW)
+            return major.size >= SIMON_MINOR_MIN_TRIES &&
+                major.count { it.correct }.toDouble() / major.size >= SIMON_MINOR_MIN_ACCURACY
+        }
 
         /** S-03: right answers in a row that beat a pair. */
         const val DUEL_GOAL = 10

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class TracksTest {
-    private val retiredSongGuess = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG)
+    private val retiredModes = setOf(Variant.FORMULA_ALOUD, Variant.TIR_NEXT, Variant.TIR_SONG, Variant.TIR_DUEL)
 
     private fun attempt(
         variant: Variant,
@@ -49,8 +49,8 @@ class TracksTest {
                 assertTrue(stage.drills.all { it.minutes >= 1.0 }, "${stage.id}: Rule 6")
                 assertEquals(stage.drills.size, stage.drills.map { it.variant }.toSet().size, "${stage.id}: unique drills")
                 assertEquals(stage.drills, DailySet.available(stage.drills, "0.1"), "${stage.id}: shipped in 0.1")
-                assertTrue(stage.drills.none { it.variant in retiredSongGuess }, "${stage.id}: no retired song-guess drills")
-                assertTrue(stage.criteria.none { it.variant in retiredSongGuess }, "${stage.id}: no retired song-guess criteria")
+                assertTrue(stage.drills.none { it.variant in retiredModes }, "${stage.id}: no retired drills")
+                assertTrue(stage.criteria.none { it.variant in retiredModes }, "${stage.id}: no retired criteria")
             }
         }
         for (track in Tracks.NON_GUITAR) {
@@ -100,6 +100,7 @@ class TracksTest {
         val minorStageIdx = Tracks.STEPS_BASE.stages.indexOfFirst { it.id == "steps_minor" }
         assertTrue(minorStageIdx >= 0)
         assertEquals(ScalePreference.MINOR, Tracks.STEPS_BASE.stages[minorStageIdx].scalePreference)
+        assertEquals(mapOf(Variant.TIR_CLASSIC to 2), Tracks.STEPS_BASE.stages[minorStageIdx].maxLevelByVariant)
         val majorOnly = List(30) { i -> attempt(Variant.TIR_CLASSIC, 1, true, atMs = i * 1000L, keyLabel = "C MAJOR") } +
             List(30) { i -> attempt(Variant.TIR_CLASSIC, 2, true, atMs = 40_000L + i * 1000L, keyLabel = "C MAJOR") }
         val evalMajor = Tracks.evaluate(Tracks.STEPS_BASE, majorOnly, mapOf(Variant.TIR_CLASSIC to 3))

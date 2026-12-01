@@ -94,6 +94,7 @@ data class RoundSpec(
     val focus: EarFocus? = null,
     val songFocus: SongFocus? = null,
     val scalePreference: ScalePreference? = null,
+    val maxLevel: Int? = null,
 )
 
 data class RoundSummary(
@@ -234,10 +235,11 @@ private const val ANCHOR_TAIL_MS = 600L
 object Drills {
     /** Variants with a drill driver in this build (library songs have their own Taper screen). */
     val PLAYABLE = setOf(
-        Variant.TIR_CLASSIC, Variant.TIR_OVER_CHORDS, Variant.TIR_UNDER_NOTE, Variant.TIR_ON_TONIC, Variant.TIR_BASS, Variant.TIR_TWO_CHORDS, Variant.TIR_DYAD, Variant.TIR_DUEL, Variant.TIR_SIMON, Variant.TIR_COLOR, Variant.TIR_LAYERS, Variant.TIR_LOOP3, Variant.TIR_TRANSFER, Variant.TIR_BASSLINE, Variant.TIR_MODE, Variant.HUNT_FIND, Variant.HUNT_ALL_OCTAVES, Variant.HUNT_REVERSE,
+        Variant.TIR_CLASSIC, Variant.TIR_OVER_CHORDS, Variant.TIR_UNDER_NOTE, Variant.TIR_ON_TONIC, Variant.TIR_BASS, Variant.TIR_TWO_CHORDS, Variant.TIR_DYAD, Variant.TIR_SIMON, Variant.TIR_COLOR, Variant.TIR_LAYERS, Variant.TIR_LOOP3, Variant.TIR_TRANSFER, Variant.TIR_BASSLINE, Variant.TIR_MODE, Variant.HUNT_FIND, Variant.HUNT_ALL_OCTAVES, Variant.HUNT_REVERSE,
         Variant.TAPER_STEPS, Variant.KAMERTON_SEARCH, Variant.KAMERTON_SING,
         // O-69 (ADR-067): «Попугай» is off the list until it becomes something worth playing; its driver stays.
         // v0.0.123: song-guessing quizzes (TIR_SONG, TIR_NEXT, FORMULA_ALOUD) are retired from playable drills; their drivers stay.
+        // O-86 (v0.0.126): «Дуэль» (TIR_DUEL) is retired from playable drills; its driver stays.
     )
 
     /** Variants supporting user-selectable Major / Minor / Mix scale preference. */
@@ -527,7 +529,8 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
         settings = graph.settings.settings.first()
         graph.audioOutput.a4Hz = settings.a4Hz
         val progress = graph.progress.current()
-        level = (spec.focus?.level ?: spec.level ?: progress.selectedLevel(spec.variant)).coerceIn(1, Drills.maxLevel(spec.variant))
+        val maxAllowed = spec.maxLevel?.coerceAtMost(Drills.maxLevel(spec.variant)) ?: Drills.maxLevel(spec.variant)
+        level = (spec.focus?.level ?: spec.level ?: progress.selectedLevel(spec.variant)).coerceIn(1, maxAllowed)
         history = graph.practice.recentAttempts(spec.variant, 300)
         val wearsHeadphones = graph.headphones.connected.value || settings.headphones
         engine = Drills.engine(
@@ -752,6 +755,9 @@ class GameViewModel(private val graph: AppGraph, private val spec: RoundSpec) : 
             is SingDriver -> d.setScalePreference(pref)
             else -> return
         }
+        promptPlaying = false
+        graph.audioOutput.stop()
+        currentDrone = null
         val previousSwitch = scaleSwitchJob
         val before = listOfNotNull(previousSwitch, promptJob, replayJob, feedbackAudio, hintJob, sungJob)
         promptJob = null

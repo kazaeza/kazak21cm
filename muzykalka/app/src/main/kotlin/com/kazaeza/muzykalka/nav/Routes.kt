@@ -39,13 +39,14 @@ import kotlinx.serialization.Serializable
 /** O-47 «Коллекция ходов»: the library's opening loops and which of them the ear knows. */
 @Serializable data object LoopsRoute
 
-/** [training] is a [com.kazaeza.muzykalka.game.Training] name (O-55); optional [trackId]/[stageId] and [minutes] (0 = default budget) for track stages and budget scaling. */
+/** [training] is a [com.kazaeza.muzykalka.game.Training] name (O-55); optional [trackId]/[stageId]/[themeId] and [minutes] (0 = default budget). */
 @Serializable data class SetRoute(
     val minimal: Boolean,
     val training: String = "DAILY",
     val trackId: String? = null,
     val stageId: String? = null,
     val minutes: Int = 0,
+    val themeId: String? = null,
 )
 
 @Serializable data class ItemRoute(val id: String)

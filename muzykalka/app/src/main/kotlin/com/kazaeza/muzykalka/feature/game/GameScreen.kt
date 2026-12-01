@@ -125,12 +125,15 @@ fun GameScreen(
     onNext: ((answered: Int) -> Unit)? = null,
     onLeave: ((answered: Int) -> Unit)? = null,
     exitLabel: String = "Закончить раунд",
+    onScalePreferenceChanged: ((ScalePreference) -> Unit)? = null,
 ) {
     val leave = onLeave ?: { _: Int -> onExit() }
     if (spec.variant.needsMic()) {
-        MicPermissionGate(onCancel = { onNext?.invoke(0) ?: onExit() }) { GameHost(spec, onFinished, vmKey, onNext, leave, exitLabel, onExit) }
+        MicPermissionGate(onCancel = { onNext?.invoke(0) ?: onExit() }) {
+            GameHost(spec, onFinished, vmKey, onNext, leave, exitLabel, onExit, onScalePreferenceChanged)
+        }
     } else {
-        GameHost(spec, onFinished, vmKey, onNext, leave, exitLabel, onExit)
+        GameHost(spec, onFinished, vmKey, onNext, leave, exitLabel, onExit, onScalePreferenceChanged)
     }
 }
 
@@ -143,12 +146,17 @@ private fun GameHost(
     onLeave: (Int) -> Unit,
     exitLabel: String,
     onExit: () -> Unit,
+    onScalePreferenceChanged: ((ScalePreference) -> Unit)?,
 ) {
     val graph = LocalAppGraph.current
     var round by remember { mutableIntStateOf(0) }
     // O-27: a newly opened level taken on the summary — «Ещё раунд» plays it even when the level came with the spec
     var takenLevel by remember { mutableStateOf<Int?>(null) }
-    val vm: GameViewModel = viewModel(key = "$vmKey-$round") { GameViewModel(graph, takenLevel?.let { spec.copy(level = it) } ?: spec) }
+    // O-86: keep mid-round scale switches across «Ещё раунд» and report them back to multi-round sets
+    var chosenScale by remember(vmKey) { mutableStateOf(spec.scalePreference) }
+    val vm: GameViewModel = viewModel(key = "$vmKey-$round") {
+        GameViewModel(graph, spec.copy(level = takenLevel ?: spec.level, scalePreference = chosenScale))
+    }
 
     // O-66: the app leaves the screen (another app, the lock) — the sound stops, it does not hum on in the pocket
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.pause() }
@@ -213,7 +221,15 @@ private fun GameHost(
                 GameTopBar(ui, accent, onPause = vm::pause)
                 ui.scalePreference?.let { pref ->
                     Spacer(Modifier.height(4.dp))
-                    ScalePreferenceBar(selected = pref, onSelect = vm::setScalePreference, compact = true)
+                    ScalePreferenceBar(
+                        selected = pref,
+                        onSelect = { next ->
+                            chosenScale = next
+                            vm.setScalePreference(next)
+                            onScalePreferenceChanged?.invoke(next)
+                        },
+                        compact = true,
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(

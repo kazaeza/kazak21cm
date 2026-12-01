@@ -177,15 +177,18 @@ class AndroidAudioOutput(
         lastActivityNanos = System.nanoTime()
         // the glass reads a table of its own for each note, and the first time making one takes tens of milliseconds
         withContext(Dispatchers.Default) { synth.prepare(score, a4Hz) }
+        if (playSeq.get() != token) return
+        // Cut any lingering voices or queued future notes from an interrupted older play() before scheduling this score.
+        synth.stopAll()
         val start = synth.framePosition + LEAD_FRAMES
         // a bar, a string or the glass in its hall rings on after its note: the microphone waits for the ring too
         val ring = if (score.notes.any { it.voice == Voice.TONE }) synth.toneTimbre.ringMs * SAMPLE_RATE / 1000L else 0L
         val end = synth.schedule(score, start, a4Hz) + max(TAIL_FRAMES, ring)
-        soundingUntilFrame = max(soundingUntilFrame, end)
+        soundingUntilFrame = end
         sounding.value = true
         try {
             val deadline = System.nanoTime() + ((end - start) * 1_000_000_000L / SAMPLE_RATE) + 2_000_000_000L
-            while (playedFrame() < end && running && System.nanoTime() < deadline) delay(12)
+            while (playedFrame() < end && running && playSeq.get() == token && System.nanoTime() < deadline) delay(12)
         } catch (e: CancellationException) {
             if (playSeq.get() == token) {
                 synth.stopAll()
@@ -195,7 +198,7 @@ class AndroidAudioOutput(
             throw e
         }
         lastActivityNanos = System.nanoTime()
-        if (playedFrame() >= soundingUntilFrame || !running) markSilent()
+        if (playSeq.get() == token && (playedFrame() >= soundingUntilFrame || !running)) markSilent()
     }
 
     private fun markSilent() {
@@ -204,11 +207,12 @@ class AndroidAudioOutput(
     }
 
     override fun stop() {
+        playSeq.incrementAndGet()
         synth.stopAll()
         droneNotes = null
         droneWorker.execute { synth.setDrone(emptyList()) }
         soundingUntilFrame = 0
-        if (sounding.value) markSilent()
+        markSilent()
     }
 
     override fun tap(sound: TapSound, low: Boolean, gain: Float) {
